@@ -15,7 +15,7 @@
     <packaging>pom</packaging>
     <name>OpenNest backend dependency verification</name>
     <description>Phase 1.1 dependency resolution probe; no application sources or modules.</description>
-    <url>https://opennest.co.in</url>
+    <url>https://open-nest.space</url>
     <licenses>
         <license>
             <name>AGPL-3.0-only</name>

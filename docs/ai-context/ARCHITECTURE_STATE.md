@@ -4,7 +4,7 @@
 
 - Project: OpenNest, independent zero-brokerage flats/PG platform across India from launch; no city default/allowlist. Search without city is nationwide.
 - Stack: Java 25, Spring Boot 4.1.1, Modulith 2.1.1; Next.js 16.4.6/React 19.3.1/TypeScript on Node 24 with semantic TweakCN theme; exact releases/compatibility verified before frontend initialization.
-- On 19 November 2026 the maintainer selected Render for Spring, Supabase PostgreSQL/PostGIS and Vercel for Next.js. Planned website https://opennest.co.in. DNS/TLS and hosted operation remain unverified. [Architecture](../DEPLOYMENT_STACK.md) and [hosted setup](../DEPLOYMENT_SETUP.md).
+- On 19 November 2026 the maintainer selected Render for Spring, Supabase PostgreSQL/PostGIS and Vercel for Next.js. Planned website https://open-nest.space. DNS/TLS and hosted operation remain unverified. [Architecture](../DEPLOYMENT_STACK.md) and [hosted setup](../DEPLOYMENT_SETUP.md).
 - Local stores: PostgreSQL 17/PostGIS 3.5 and Redis 7.4, persistent loopback Compose; separate sandbox stores, credentials, networks and volumes. Production PRIMARY only; demo flags/secrets rejected. No client header chooses data or grants authorization.
 - PostgreSQL `DB_SSL_ROOT_CERT` and `SANDBOX_DB_SSL_ROOT_CERT` opt the selected store into certificate and hostname verification. A Linux x86-64 backend Dockerfile supports runtime certificate mounts. The setup uses authenticated Render Key Value for sessions. Hosted migration-role separation and provider checks remain pending. [Local Docker testing](../LOCAL_DOCKER_TESTING.md).
 - Closed Java modules: common, identity, listing, interaction, sandbox; package in.opennest. Contexts document dependencies; entities remain internal. AGPL-3.0-only; preserve LICENSE.

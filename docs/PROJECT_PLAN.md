@@ -18,7 +18,7 @@ This plan defines OpenNest's proposed India-wide launch. Phase 0 provides docume
 - Search without a city filter returns paginated nationwide results; city, locality, and nearby-location filters narrow the results when supplied.
 - Pagination, sorting, and combined filters are launch requirements. The complete request/response contract, room semantics, UI behavior, and acceptance cases are in [Listing search plan](LISTING_SEARCH.md).
 - Use the product name OpenNest consistently in UI, metadata, documentation, and generated examples; lowercase `opennest` is reserved for technical identifiers.
-- The planned public website is `https://opennest.co.in`, confirmed on 22 October 2026. The 19 November 2026 deployment decision selects Render for Spring, Supabase for PostgreSQL/PostGIS and Vercel for Next.js. Domain control, DNS, TLS and hosted operation remain unverified.
+- The planned public website is `https://open-nest.space`, confirmed on 22 October 2026. The 19 November 2026 deployment decision selects Render for Spring, Supabase for PostgreSQL/PostGIS and Vercel for Next.js. Domain control, DNS, TLS and hosted operation remain unverified.
 - Java 25 is the backend target, confirmed on 22 October 2026; it supersedes the earlier Java target. The supplied backend POM already requests Java 25.
 - Maximum five ACTIVE/FULL_OCCUPIED listings per owner; PAUSED listings do not count.
 - No chat or WebSockets. Authenticated users may reveal ten distinct listing contacts per India calendar day.

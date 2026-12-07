@@ -1,6 +1,6 @@
 # OpenNest deployment stack
 
-On 19 November 2026 the maintainer selected **Render for the Spring backend, Supabase for PostgreSQL/PostGIS, and Vercel for the Next.js frontend**. The planned public site is `https://opennest.co.in`. Domain control, production resources, DNS, TLS and hosted behavior still need verification.
+On 19 November 2026 the maintainer selected **Render for the Spring backend, Supabase for PostgreSQL/PostGIS, and Vercel for the Next.js frontend**. The planned public site is `https://open-nest.space`. Domain control, production resources, DNS, TLS and hosted behavior still need verification.
 
 For a hosted rehearsal and production setup, follow the [deployment guide](DEPLOYMENT_SETUP.md). For development or acceptance tests on a workstation, follow the [Docker Desktop guide](LOCAL_DOCKER_TESTING.md).
 
@@ -19,7 +19,7 @@ The Dockerfile includes the Linux native AVIF decoder runtime and runs as a non-
 
 ## Browser routing and isolation
 
-Use HTTPS origins on the same site for sessions. The guide uses `https://opennest.co.in` on Vercel and proposes `https://api.opennest.co.in` on Render. These are distinct origins. Credentialed browser fetches require exact-origin CORS, an API-host-only Secure/HttpOnly/SameSite=Lax cookie and the synchronizer CSRF token on mutations. An unrelated Vercel preview and Render service URL can exercise public search, but cannot verify this cookie flow. The development LAN rewrite is local only. [Authentication contract](AUTHENTICATION.md)
+Use HTTPS origins on the same site for sessions. The guide uses `https://open-nest.space` on Vercel and proposes `https://api.open-nest.space` on Render. These are distinct origins. Credentialed browser fetches require exact-origin CORS, an API-host-only Secure/HttpOnly/SameSite=Lax cookie and the synchronizer CSRF token on mutations. An unrelated Vercel preview and Render service URL can exercise public search, but cannot verify this cookie flow. The development LAN rewrite is local only. [Authentication contract](AUTHENTICATION.md)
 
 Keep the real deployment in PRODUCTION/PRIMARY. Give any recruiter environment its own frontend configuration, backend, database, session store, credentials and media. Only the explicit development sandbox can switch personas or reset fabricated multi-city data. A public recruiter deployment still requires its own isolation and capacity checks. The main site serves listings across India regardless of hosting region. [Isolation and operator controls](PHASE4_HANDOFF.md)
 
