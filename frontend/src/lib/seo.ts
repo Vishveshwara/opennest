@@ -28,12 +28,18 @@ export function websiteJsonLd(siteOrigin: string): Record<string, unknown> {
   };
 }
 
+const rentBasisUnit: Record<Listing["rentBasis"], string> = {
+  PER_PERSON: "per person per month",
+  PER_PROPERTY: "per property per month",
+  PER_ROOM: "per room per month",
+};
+
 export function listingJsonLd(
   listing: Listing,
   siteOrigin: string,
   basePath = "",
 ): Record<string, unknown> {
-  const data: Record<string, unknown> = {
+  return {
     "@context": "https://schema.org",
     "@type": listing.category === "PG_HOSTEL" ? "Hostel" : "Apartment",
     name: listing.title,
@@ -47,22 +53,23 @@ export function listingJsonLd(
     },
     offers: {
       "@type": "Offer",
+      businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
       price: listing.monthlyRent,
       priceCurrency: listing.currency,
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: listing.monthlyRent,
+        priceCurrency: listing.currency,
+        unitText: rentBasisUnit[listing.rentBasis],
+        billingDuration: 1,
+        unitCode: "MON",
+      },
       availability:
         listing.status === "ACTIVE"
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
     },
   };
-  if (listing.owner.reviewCount > 0 && listing.owner.averageRating !== null) {
-    data.aggregateRating = {
-      "@type": "AggregateRating",
-      ratingValue: listing.owner.averageRating,
-      reviewCount: listing.owner.reviewCount,
-    };
-  }
-  return data;
 }
 
 export function buildRobots(

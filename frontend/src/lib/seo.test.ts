@@ -162,19 +162,28 @@ it("builds WebSite JSON-LD for OpenNest", () => {
   expect(data.url).toBe("https://open-nest.space/");
 });
 
-it("builds Apartment JSON-LD without aggregateRating for unreviewed owners", () => {
+it("builds Apartment JSON-LD as a lease offer without aggregateRating", () => {
   const data = listingJsonLd(sampleFlat, "https://open-nest.space");
   expect(data["@type"]).toBe("Apartment");
   expect(data.aggregateRating).toBeUndefined();
   expect(data.offers).toEqual({
     "@type": "Offer",
+    businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
     price: 28000,
     priceCurrency: "INR",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: 28000,
+      priceCurrency: "INR",
+      unitText: "per property per month",
+      billingDuration: 1,
+      unitCode: "MON",
+    },
     availability: "https://schema.org/InStock",
   });
 });
 
-it("builds Hostel JSON-LD with aggregateRating when owner has reviews", () => {
+it("builds Hostel JSON-LD with per-person pricing and no owner-level aggregateRating", () => {
   const pg: Listing = {
     ...sampleFlat,
     category: "PG_HOSTEL",
@@ -198,12 +207,47 @@ it("builds Hostel JSON-LD with aggregateRating when owner has reviews", () => {
   };
   const data = listingJsonLd(pg, "https://open-nest.space");
   expect(data["@type"]).toBe("Hostel");
-  expect(data.aggregateRating).toEqual({
-    "@type": "AggregateRating",
-    ratingValue: 4.6,
-    reviewCount: 5,
-  });
+  expect(data.aggregateRating).toBeUndefined();
   expect(data.offers).toMatchObject({
+    businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
+    price: 28000,
+    priceCurrency: "INR",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: 28000,
+      priceCurrency: "INR",
+      unitText: "per person per month",
+      billingDuration: 1,
+      unitCode: "MON",
+    },
     availability: "https://schema.org/OutOfStock",
+  });
+});
+
+it("builds Apartment JSON-LD with per-room pricing for FLAT ROOM listings", () => {
+  const room: Listing = {
+    ...sampleFlat,
+    flatRentalMode: "ROOM",
+    rentBasis: "PER_ROOM",
+    wholeFlatAvailable: null,
+    maxOccupants: null,
+    maleRoomsAvailable: 1,
+    femaleRoomsAvailable: 0,
+    sharedRoomsAvailable: 0,
+    totalRoomsAvailable: 1,
+    maxSharingPerRoom: 1,
+  };
+  const data = listingJsonLd(room, "https://open-nest.space");
+  expect(data["@type"]).toBe("Apartment");
+  expect(data.offers).toMatchObject({
+    businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: 28000,
+      priceCurrency: "INR",
+      unitText: "per room per month",
+      billingDuration: 1,
+      unitCode: "MON",
+    },
   });
 });
