@@ -6,7 +6,7 @@
 
 A 3 BHK with one room free is great news if you’re moving solo. Less so if your whole group chat is moving in. OpenNest helps you find a whole flat, a room in a shared flat, or a PG/hostel directly from owners across India, with zero brokerage.
 
-**App development is complete. Deployment is in progress.** The planned public home is `https://open-nest.space`. In the meantime, you can [try OpenNest locally with Docker Desktop](docs/LOCAL_DOCKER_TESTING.md).
+OpenNest is live at [https://open-nest.space/](https://open-nest.space/). You can also [try OpenNest locally with Docker Desktop](docs/LOCAL_DOCKER_TESTING.md).
 
 ## Looking for a place?
 
@@ -29,7 +29,7 @@ The local recruiter sandbox has 17 sample listings across five Indian cities. Op
 | Part | Built with | Deployment target |
 | --- | --- | --- |
 | Website | Next.js, React and TypeScript | Vercel |
-| API and Redis sessions | Java 25, Spring Boot and Redis | Render |
+| API and Redis sessions | Java 25, Spring Boot and Redis | Oracle Cloud (`VM.Standard.E2.1.Micro`) |
 | Listing and account data | PostgreSQL with PostGIS | Supabase |
 | Listing images | Private object storage | Cloudflare R2 |
 
