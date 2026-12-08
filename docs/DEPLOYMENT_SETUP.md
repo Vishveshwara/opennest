@@ -6,7 +6,7 @@ This runbook starts with a gated rehearsal using an empty Supabase project and e
 
 1. Record the full Git commit SHA. Inspect the completed Foundation, Backend and Frontend checks for that SHA. The [backend Dockerfile](../backend/Dockerfile) packages with tests skipped, so the separate Java and real-store test results matter. The [local testing guide](LOCAL_DOCKER_TESTING.md) has the equivalent commands.
 2. Pick a Render region near the Supabase database and place Render Key Value in the same Render workspace and region as the API. Check latency from the Vercel server-rendering region as well as from an Indian browser. Review recurring compute, backup, persistence, bandwidth and image-operation costs. Choose plans that can meet the application's availability requirements during idle periods and deploys. [Render free service limitations](https://render.com/docs/free) · [Supabase backups](https://supabase.com/docs/guides/platform/backups) · [Vercel plans](https://vercel.com/docs/plans)
-3. Reserve a pair of same-site HTTPS origins. The examples use the planned website `https://opennest.co.in` and a proposed API origin `https://api.opennest.co.in`. Substitute your verified pair throughout. Use separate same-site hosts and credentials for an authentication rehearsal. Protect the rehearsal from general access before its first build and use a branch pinned to the approved SHA for initial service creation.
+3. Reserve a pair of same-site HTTPS origins. The examples use the planned website `https://open-nest.space` and a proposed API origin `https://api.open-nest.space`. Substitute your verified pair throughout. Use separate same-site hosts and credentials for an authentication rehearsal. Protect the rehearsal from general access before its first build and use a branch pinned to the approved SHA for initial service creation.
 4. Record who can change DNS, read secrets, approve a release and restore the database. The public website uses PRODUCTION/PRIMARY. The recruiter environment requires independent resources and DEVELOPMENT/SANDBOX policy. Never attach preview builds or a recruiter service to the real-data stores.
 
 ## 2. Prepare Supabase PostgreSQL
@@ -91,7 +91,7 @@ Leave sandbox credentials and `OPENNEST_DEV_LAN_ORIGINS` out of the service. Use
 Deploy the approved rehearsal revision. Once it accepts TCP connections, run this from a client allowed to reach the rehearsal. Replace the example API origin with its actual HTTPS address.
 
 ```powershell
-$apiOrigin = 'https://api.opennest.co.in'
+$apiOrigin = 'https://api.open-nest.space'
 $search = Invoke-WebRequest -UseBasicParsing "$apiOrigin/api/v1/listings/search?page=0&size=1"
 $search.StatusCode
 $search.Headers['Cache-Control']
@@ -116,8 +116,8 @@ ORDER BY installed_rank;
    | Variable | Example or source |
    | --- | --- |
    | `OPENNEST_UI_MODE` | `PRIMARY` |
-   | `OPENNEST_SITE_ORIGIN` | `https://opennest.co.in` |
-   | `OPENNEST_API_ORIGIN` | `https://api.opennest.co.in` |
+   | `OPENNEST_SITE_ORIGIN` | `https://open-nest.space` |
+   | `OPENNEST_API_ORIGIN` | `https://api.open-nest.space` |
    | `OPENNEST_SOURCE_REVISION` | Exact published 40-character lowercase Git SHA for this release |
    | `OPENNEST_MAPTILER_KEY` | Optional origin-restricted browser key. Leave empty for the map fallback. |
 
@@ -133,7 +133,7 @@ Use a dedicated deployment bot. Set `TELEGRAM_BOT_USERNAME` (without `@`), `TELE
 
 | Bot API field | Value |
 | --- | --- |
-| `url` | `https://api.opennest.co.in/api/v1/webhooks/telegram`, adjusted to the verified API origin |
+| `url` | `https://api.open-nest.space/api/v1/webhooks/telegram`, adjusted to the verified API origin |
 | `secret_token` | Exact backend `TELEGRAM_WEBHOOK_SECRET`. Telegram sends it as `X-Telegram-Bot-Api-Secret-Token`. |
 | `allowed_updates` | `["message"]` |
 

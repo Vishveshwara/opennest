@@ -1,6 +1,6 @@
 # OpenNest backend dependency verification
 
-Checked on 22 October 2026 for Phase 1.1. Java 25 is the maintainer-selected target. The planned public website is `https://opennest.co.in`.
+Checked on 22 October 2026 for Phase 1.1. Java 25 is the maintainer-selected target. The planned public website is `https://open-nest.space`.
 
 Historical status at Phase 1.1: complete. Official release/POM evidence, Java 25 wrapper execution, dependency resolution, managed-version checks, and the supplied skeleton's build/test passed. Phase 1.5/1.6 migration/persistence and Phase 1.7 HTTP/security evidence follow below. Those later integrations were not established by the Phase 1.1 snapshot. Current Java 25/Spring dependencies include Telegram-only sessions and listing/media services, with OAuth client dependencies removed; [API_VERIFICATION.md](API_VERIFICATION.md) records the current artifact audit and full gate.
 

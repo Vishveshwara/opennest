@@ -198,9 +198,9 @@ export function safeReturnPath(value: string | null, basePath = "") {
   )
     return `${basePath}/`;
   try {
-    const url = new URL(value, "https://opennest.co.in");
+    const url = new URL(value, "https://open-nest.space");
     if (
-      url.origin !== "https://opennest.co.in" ||
+      url.origin !== "https://open-nest.space" ||
       url.pathname.startsWith("//") ||
       (basePath && !url.pathname.startsWith(`${basePath}/`))
     )

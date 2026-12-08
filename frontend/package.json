@@ -9,8 +9,9 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
-    }
+      "minimatch": ">=11.0.8"
+    },
+    "cross-spawn": ">=7.1.1"
   },
   "scripts": {
     "dev": "node scripts/prepare-codecs.mjs && next dev",
