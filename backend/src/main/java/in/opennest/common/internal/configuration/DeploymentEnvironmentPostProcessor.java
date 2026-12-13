@@ -32,6 +32,7 @@ public class DeploymentEnvironmentPostProcessor implements EnvironmentPostProces
             throw new IllegalStateException("Invalid OpenNest deployment settings; check documented names and types");
         }
         DeploymentProperties.Stores stores = deployment.validatedStores();
+        rejectRetiredSettings(environment, deployment.environment());
         Map<String, Object> selected = new LinkedHashMap<>();
         selected.put("opennest.deployment.environment", deployment.environment().name());
         selected.put("opennest.deployment.data-mode", deployment.dataMode().name());
@@ -80,6 +81,21 @@ public class DeploymentEnvironmentPostProcessor implements EnvironmentPostProces
     @Override
     public int getOrder() {
         return ConfigDataEnvironmentPostProcessor.ORDER + 1;
+    }
+
+    private static void rejectRetiredSettings(ConfigurableEnvironment environment, DeploymentProperties.RuntimeEnvironment runtime) {
+        if (!environment.getProperty("opennest.sandbox.command", "").isBlank()) {
+            throw new IllegalStateException("OpenNest forbids retired sandbox commands");
+        }
+        if (runtime == DeploymentProperties.RuntimeEnvironment.PRODUCTION) {
+            for (String key : java.util.List.of("SANDBOX_DB_PASSWORD", "SANDBOX_REDIS_PASSWORD",
+                    "SANDBOX_TELEGRAM_BOT_TOKEN", "SANDBOX_TELEGRAM_WEBHOOK_SECRET", "SANDBOX_TELEGRAM_OTP_HMAC_KEY",
+                    "SANDBOX_R2_ACCESS_KEY_ID", "SANDBOX_R2_SECRET_KEY")) {
+                if (!environment.getProperty(key, "").isBlank()) {
+                    throw new IllegalStateException("Production must not receive sandbox credentials");
+                }
+            }
+        }
     }
 
     private static void rejectDatastoreOverrides(ConfigurableEnvironment environment) {

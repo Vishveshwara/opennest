@@ -6,11 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpRight, MessageCircle, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import {
-  authenticatedSchema,
   challengeSchema,
   challengeStatusSchema,
   loginCompletionSchema,
-  personasSchema,
 } from "@/lib/contracts";
 import { errorMessage } from "@/lib/api";
 import { safeReturnPath } from "@/lib/search";
@@ -19,7 +17,7 @@ import { Button } from "./ui/button";
 import { Notice, TrustBadge } from "./common";
 
 export function Login() {
-  const { api, rotate, config, account, status: sessionStatus } = useSession();
+  const { api, rotate, account, status: sessionStatus } = useSession();
   const router = useRouter(),
     params = useSearchParams();
   const [challenge, setChallenge] = useState<z.infer<
@@ -165,7 +163,7 @@ export function Login() {
       setCode("");
       setFullName("");
       rotate();
-      router.replace(safeReturnPath(params.get("returnTo"), config.basePath));
+      router.replace(safeReturnPath(params.get("returnTo")));
       router.refresh();
     } catch (error) {
       setError(errorMessage(error));
@@ -227,7 +225,7 @@ export function Login() {
       <div className="container section">
         <h1>You’re signed in</h1>
         <Button asChild>
-          <Link href={safeReturnPath(params.get("returnTo"), config.basePath)}>Continue</Link>
+          <Link href={safeReturnPath(params.get("returnTo"))}>Continue</Link>
         </Button>
       </div>
     );
@@ -443,7 +441,7 @@ export function Login() {
 }
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { account, ready, status, config } = useSession();
+  const { account, ready, status } = useSession();
   if (status === "unavailable")
     return (
       <p role="status">
@@ -461,11 +459,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </p>
         <Button asChild>
           <Link
-            href={`${config.basePath}${config.mode === "SANDBOX" ? "/personas" : "/login"}?returnTo=${encodeURIComponent(typeof window === "undefined" ? `${config.basePath}/my-listings` : window.location.pathname + window.location.search)}`}
+            href={`/login?returnTo=${encodeURIComponent(typeof window === "undefined" ? "/my-listings" : window.location.pathname + window.location.search)}`}
           >
-            {config.mode === "SANDBOX"
-              ? "Select a persona"
-              : "Sign in with Telegram"}
+            Sign in with Telegram
           </Link>
         </Button>
       </div>
@@ -474,7 +470,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 }
 
 export function AccountView() {
-  const { account, config } = useSession();
+  const { account } = useSession();
   return (
     <div className="container section">
       <p className="eyebrow">Your OpenNest</p>
@@ -512,89 +508,13 @@ export function AccountView() {
               does not prove property ownership or fresh SIM possession.
             </p>
             <Button asChild>
-              <Link href={`${config.basePath}/my-listings`}>
+              <Link href="/my-listings">
                 Manage my listings
               </Link>
             </Button>
           </section>
         )}
       </AuthGate>
-    </div>
-  );
-}
-
-export function Personas() {
-  const { api, config, rotate } = useSession();
-  const router = useRouter(),
-    params = useSearchParams();
-  const [personas, setPersonas] = useState<
-      z.infer<typeof personasSchema>["personas"]
-    >([]),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void api
-      .request("/api/v1/sandbox/personas", personasSchema)
-      .then((value) => {
-        if (alive) setPersonas(value.personas);
-      })
-      .catch((error) => {
-        if (alive) setError(errorMessage(error));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [api]);
-  async function select(key: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await api.request(
-        "/api/v1/sandbox/personas/select",
-        authenticatedSchema,
-        "POST",
-        { personaKey: key },
-      );
-      rotate();
-      router.replace(safeReturnPath(params.get("returnTo"), config.basePath));
-      router.refresh();
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="container section">
-      <p className="eyebrow">A hands-on look at OpenNest</p>
-      <h1>Choose a perspective.</h1>
-      <p>
-        These personas and listings are fabricated. Try owner workflows,
-        ratings, and report scenarios. Callable contact data is disabled.
-      </p>
-      <Notice>
-        Data resets every six hours in Asia/Kolkata. After a reset, choose a
-        persona again. Normal ownership, review eligibility, and publication
-        rules still apply.
-      </Notice>
-      {error && <Notice error>{error}</Notice>}
-      <div className="persona-grid">
-        {personas.map((persona) => (
-          <button
-            className="panel persona-card"
-            key={persona.key}
-            onClick={() => void select(persona.key)}
-            disabled={busy}
-          >
-            <span className="avatar">{persona.displayName.slice(0, 1)}</span>
-            <h2>{persona.displayName}</h2>
-            <span className="text-link">
-              Explore this persona <ArrowUpRight size={15} />
-            </span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

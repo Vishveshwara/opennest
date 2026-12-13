@@ -43,7 +43,7 @@ Do not share Postman exports containing real contacts, codes, cookies, or secret
 | TELEGRAM_WEBHOOK_SECRET | Independent 32 to 256 safe-character secret |
 | TELEGRAM_OTP_HMAC_KEY | Independent secret, at least 32 UTF-8 bytes |
 
-Production forbids polling and sandbox secrets. SANDBOX_ bot settings are reserved for separation guards, not a recruiter login method. Removed Google enablement and OTP_PROVIDER/CONSOLE_DEV are rejected. Origins remain exact, separately configured backend/frontend values.
+Production forbids polling and sandbox secrets. Retired sandbox bot credentials cause production startup to fail. Removed Google enablement and OTP_PROVIDER/CONSOLE_DEV are rejected. Origins remain exact, separately configured backend/frontend values.
 
 | Route | Behavior |
 | --- | --- |

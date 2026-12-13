@@ -25,7 +25,7 @@ vi.mock("./session", () => ({
     account: { id: "00000000-0000-4000-8000-000000000001" },
     ready: true,
     epoch: 0,
-    config: { basePath: "", mode: "PRIMARY" },
+    config: { apiOrigin: "http://localhost:8080" },
   }),
 }));
 

@@ -24,37 +24,28 @@ The application includes one shared `classpath:db/migration` directory:
 | 4 | `V4__telegram_contact_receipts.sql` | Create private current contact provenance receipts |
 | 5 | `V5__telegram_login_receipts.sql` | Create expiring original-session Telegram login receipts and expiry index |
 | 6 | `V6__telegram_contact_sender_index.sql` | Index contact_verifications.telegram_user_id for sender lookup |
-| 7 | `V7__sandbox_reset_state.sql` | Store sandbox seed version, generation and reset timing |
+| 7 | `V7__sandbox_reset_state.sql` | Retain historical recruiter metadata for Flyway validation |
 | 8 | `V8__lossless_listing_photos.sql` | Revise legacy photo bounds and validate the replaced constraints |
 | 9 | `V9__avif_listing_photos.sql` | Accept bounded AVIF media metadata |
 | 10 | `V10__avif_transport_capacity.sql` | Remove the AVIF product byte cap while retaining transport bounds |
 | 11 | `V11__permanent_listing_deletion.sql` | Retain listing identity and queue R2 object deletions |
 
-Primary and sandbox processes run these exact resources against their separately selected databases. A process migrates only its own selected datasource; it never connects to the other database to run a second migration. There are no environment-specific SQL branches, demo inserts, application fixtures, or row-level sandbox flags. PostGIS's reference data is extension infrastructure.
+Each backend runs these exact resources against its configured database. The retired recruiter metadata table from V7 remains in the schema for migration compatibility. There are no environment-specific SQL branches, demo inserts, application fixtures, or row-level sandbox flags. PostGIS's reference data is extension infrastructure.
 
 Spring Boot's Flyway starter and PostgreSQL Flyway module use Boot-managed Flyway 12.4.0. The deployment guard pins the location and public schema, enables validation and migration-name checking, disables automatic baselining and clean, and rejects direct `spring.flyway.*` inputs, including environment aliases. Flyway inherits the selected datasource; it cannot receive a second URL/user/password through those properties. Basic Spring SQL initialization remains disabled. [Spring Boot database initialization](https://docs.spring.io/spring-boot/how-to/data-initialization.html) describes the startup integration.
 
 An unreachable database, failed migration, or checksum mismatch must prevent startup. Never edit an applied migration, run automatic repair/baseline, or enable Hibernate schema updates to bypass failure. Future schema changes need a new ordered migration. A nonempty, unmanaged application schema requires deliberate reconciliation; automatic adoption is disabled. Existing PostGIS extension objects alone are supported without baselining.
 
-## Applying the same schema to both modes
+## Apply the schema at startup
 
-Build with Java 25, provision two distinct PostgreSQL/PostGIS targets, and supply their environment inputs using [backend configuration](BACKEND_CONFIGURATION.md). No deployment is performed by this document.
+Build with Java 25, provision PostgreSQL/PostGIS, and supply its environment inputs using [backend configuration](BACKEND_CONFIGURATION.md). No deployment is performed by this document.
 
-From the repository root, run each bootstrap separately with its authorized credentials:
+From the repository root, start the backend with its authorized credentials:
 
 ```powershell
 .\backend\mvnw.cmd -f backend/pom.xml clean verify
 $env:OPENNEST_ENVIRONMENT = 'DEVELOPMENT'
 $env:OPENNEST_DATA_MODE = 'PRIMARY'
-java -jar backend/target/opennest-backend-0.0.1-SNAPSHOT.jar
-```
-
-The HTTP server stays running. Stop it before switching modes in the same terminal, or launch sandbox in a separate terminal on another port:
-
-```powershell
-$env:OPENNEST_ENVIRONMENT = 'DEVELOPMENT'
-$env:OPENNEST_DATA_MODE = 'SANDBOX'
-$env:SERVER_PORT = '8081'
 java -jar backend/target/opennest-backend-0.0.1-SNAPSHOT.jar
 ```
 
@@ -64,7 +55,7 @@ PostGIS must be installed on the PostgreSQL server and available in public. The 
 
 ## Repeatable integration checks
 
-At the Phase 1 review checkpoint, `clean verify` ran 130 unit/context/HTTP tests. No-connection test contexts explicitly exclude Flyway and Hibernate auto-configuration. Runtime startup excludes neither. The database profile adds 51 migration/persistence checks, starting each application's HTTP server on a random port. This includes timestamp clamping for future-created listings in both deployment modes.
+At the Phase 1 review checkpoint, `clean verify` ran 130 unit/context/HTTP tests. No-connection test contexts explicitly exclude Flyway and Hibernate auto-configuration. Runtime startup excludes neither. The database profile adds 51 migration/persistence checks, starting each application's HTTP server on a random port. This includes timestamp clamping for future-created listings in both runtime environments.
 
 Run real database checks with Docker available:
 
@@ -76,12 +67,12 @@ The profile adds integration-test sources and runs Failsafe after unit tests. By
 
 Without Docker, supply all six variables below for two fresh, dedicated PostgreSQL 17/PostGIS 3.5 instances, then run the same Maven command:
 
-| Mode | URL | Credentials |
+| Runtime | URL | Credentials |
 | --- | --- | --- |
-| Primary | `OPENNEST_SCHEMA_TEST_PRIMARY_URL` | `OPENNEST_SCHEMA_TEST_PRIMARY_USER`, `OPENNEST_SCHEMA_TEST_PRIMARY_PASSWORD` |
-| Sandbox | `OPENNEST_SCHEMA_TEST_SANDBOX_URL` | `OPENNEST_SCHEMA_TEST_SANDBOX_USER`, `OPENNEST_SCHEMA_TEST_SANDBOX_PASSWORD` |
+| Development | `OPENNEST_SCHEMA_TEST_DEVELOPMENT_URL` | `OPENNEST_SCHEMA_TEST_DEVELOPMENT_USER`, `OPENNEST_SCHEMA_TEST_DEVELOPMENT_PASSWORD` |
+| Production | `OPENNEST_SCHEMA_TEST_PRODUCTION_URL` | `OPENNEST_SCHEMA_TEST_PRODUCTION_USER`, `OPENNEST_SCHEMA_TEST_PRODUCTION_PASSWORD` |
 
-External URLs must use `jdbc:postgresql://host:port/database`, without user-info/query parameters; database names must end in `_schema_test`. Targets must differ. The suite requires no existing application tables, applies real migrations through both application modes, and never drops, cleans, or resets an external schema. Use fresh dedicated databases for another run. Most fabricated rows roll back; Phase 1.6's stale-write test commits its dedicated fixture for overlapping transactions and deletes only those UUIDs in cleanup. Its schema-drift test temporarily renames a column and restores it in finally. Successful runs leave only schema/extension objects and migration history.
+External URLs must use `jdbc:postgresql://host:port/database`, without user-info/query parameters; database names must end in `_schema_test`. Targets must differ. The suite requires no existing application tables, applies real migrations through both runtime environments, and never drops, cleans, or resets an external schema. Use fresh dedicated databases for another run. Most fabricated rows roll back; Phase 1.6's stale-write test commits its dedicated fixture for overlapping transactions and deletes only those UUIDs in cleanup. Its schema-drift test temporarily renames a column and restores it in finally. Successful runs leave only schema/extension objects and migration history.
 
 ## Verified result and limits
 

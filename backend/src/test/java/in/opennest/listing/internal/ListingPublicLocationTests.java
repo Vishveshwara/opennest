@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import in.opennest.common.SandboxBoundary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,7 +31,7 @@ class ListingPublicLocationTests {
     }
 
     @Test void responseExposesOnlyCoarsenedCoordinatesPubliclyAndPreservesOwnerOnlyFields() {
-        var store = new ListingStore(mock(JdbcTemplate.class), mock(PlatformTransactionManager.class), mock(SandboxBoundary.class));
+        var store = new ListingStore(mock(JdbcTemplate.class), mock(PlatformTransactionManager.class));
         var media = mock(ListingMedia.class);
         var row = new LinkedHashMap<String, Object>();
         row.put("id", UUID.randomUUID());

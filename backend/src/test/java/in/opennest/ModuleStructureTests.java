@@ -10,9 +10,9 @@ class ModuleStructureTests {
     private static final ApplicationModules MODULES = ApplicationModules.of(OpenNestApplication.class);
 
     @Test
-    void discoversAllFiveModules() {
+    void discoversAllFourModules() {
         assertThat(MODULES.stream().map(module -> module.getIdentifier().toString()))
-                .containsExactlyInAnyOrder("common", "identity", "listing", "interaction", "sandbox");
+                .containsExactlyInAnyOrder("common", "identity", "listing", "interaction");
     }
 
     @Test

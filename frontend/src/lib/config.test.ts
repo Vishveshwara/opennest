@@ -14,7 +14,6 @@ it("uses same-origin browser requests with a fixed loopback server API for LAN d
   expect(getConfig()).toMatchObject({
     apiOrigin: "http://localhost:8080",
     browserApiOrigin: "",
-    mode: "PRIMARY",
   });
 });
 
@@ -32,13 +31,15 @@ it.each([
   expect(getDevelopmentLanOrigins).toThrow();
 });
 
-it("rejects LAN access in production and sandbox", () => {
+it("rejects LAN access in production", () => {
   vi.stubEnv("OPENNEST_DEV_LAN_ORIGINS", "http://192.168.1.9:3000");
   vi.stubEnv("NODE_ENV", "production");
   expect(getConfig).toThrow();
-  vi.stubEnv("NODE_ENV", "test");
+});
+
+it("rejects retired sandbox UI configuration", () => {
   vi.stubEnv("OPENNEST_UI_MODE", "SANDBOX");
-  expect(getConfig).toThrow();
+  expect(getConfig).toThrow("requires PRIMARY");
 });
 
 it("rejects forwarding LAN requests to a remote API", () => {

@@ -26,7 +26,6 @@ vi.mock("./session", () => ({
     api,
     account,
     epoch: 0,
-    config: { mode: "PRIMARY", basePath: "" },
   }),
 }));
 
@@ -35,7 +34,6 @@ function state(overrides = {}) {
     quotaDate: date(),
     remainingReveals: 10,
     revealedToday: false,
-    contactActionsEnabled: true,
     hasHistoricalReveal: false,
     canReview: false,
     canReportBrokerage: false,

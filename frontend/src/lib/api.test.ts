@@ -149,7 +149,7 @@ describe("API privacy and session boundaries", () => {
       z.object({ id: z.string() }),
     );
     api.clear();
-    resolve(new Response(JSON.stringify({ id: "old-persona" })));
+    resolve(new Response(JSON.stringify({ id: "previous-account" })));
     await expect(result).rejects.toMatchObject({ status: 401 });
   });
   it("drops stale CSRF after a forbidden logout and obtains a new token on retry", async () => {

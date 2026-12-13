@@ -7,7 +7,7 @@ This runbook starts with a gated rehearsal using an empty Supabase project and e
 1. Record the full Git commit SHA. Inspect the completed Foundation, Backend and Frontend checks for that SHA. The [backend Dockerfile](../backend/Dockerfile) packages with tests skipped, so the separate Java and real-store test results matter. The [local testing guide](LOCAL_DOCKER_TESTING.md) has the equivalent commands.
 2. Pick a Render region near the Supabase database and place Render Key Value in the same Render workspace and region as the API. Check latency from the Vercel server-rendering region as well as from an Indian browser. Review recurring compute, backup, persistence, bandwidth and image-operation costs. Choose plans that can meet the application's availability requirements during idle periods and deploys. [Render free service limitations](https://render.com/docs/free) · [Supabase backups](https://supabase.com/docs/guides/platform/backups) · [Vercel plans](https://vercel.com/docs/plans)
 3. Reserve a pair of same-site HTTPS origins. The examples use the planned website `https://open-nest.space` and a proposed API origin `https://api.open-nest.space`. Substitute your verified pair throughout. Use separate same-site hosts and credentials for an authentication rehearsal. Protect the rehearsal from general access before its first build and use a branch pinned to the approved SHA for initial service creation.
-4. Record who can change DNS, read secrets, approve a release and restore the database. The public website uses PRODUCTION/PRIMARY. The recruiter environment requires independent resources and DEVELOPMENT/SANDBOX policy. Never attach preview builds or a recruiter service to the real-data stores.
+4. Record who can change DNS, read secrets, approve a release and restore the database. The public website uses PRODUCTION/PRIMARY. Keep preview builds on separate resources.
 
 ## 2. Prepare Supabase PostgreSQL
 
@@ -56,7 +56,7 @@ On 19 November 2026 a local PostgreSQL 17/PostGIS 3.5 rehearsal applied V1–V11
 
 In **New → Key Value**, choose the API's region, an appropriate memory/persistence plan and the `noeviction` policy. Keep external access disabled. In **Info → Connections**, enable internal authentication, wait for the restart, then copy the authenticated **internal** connection details. Assign its host, port, username and raw password to the four `REDIS_*` settings in step 4. The API uses database 0 and requires a password in production. Its client accepts discrete settings for this private TCP connection. [Render Key Value](https://render.com/docs/key-value)
 
-New Render instances use Redis-compatible Valkey. Exercise session creation, expiry, logout, Lua-backed Telegram challenges and outage behavior on this service before launch. Monitor dataset memory, resident memory and rejected writes. Production and recruiter sessions need separate instances.
+New Render instances use Redis-compatible Valkey. Exercise session creation, expiry, logout, Lua-backed Telegram challenges and outage behavior on this service before launch. Monitor dataset memory, resident memory and rejected writes.
 
 ## 4. Configure the Render web service
 
@@ -84,9 +84,9 @@ Under **Environment → Secret Files**, add `supabase-ca.crt` with the PEM certi
 | `DB_SSL_ROOT_CERT` | `/etc/secrets/supabase-ca.crt` enables pgJDBC `verify-full` for runtime and migration connections |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER`, `REDIS_PASSWORD` | The four authenticated private Key Value fields from step 3 |
 | `OPENNEST_TELEGRAM_AUTH_ENABLED`, `OPENNEST_STORAGE_ENABLED` | Start with both `false` for the browsing check. Step 6 enables each integration separately. |
-| `OPENNEST_TELEGRAM_POLLING_ENABLED`, `OPENNEST_DEVELOPMENT_AUTH`, `OPENNEST_PERSONA_SWITCHING`, `OPENNEST_DEMO_RESET`, `OPENNEST_DEMO_TELEMETRY` | `false` |
+| `OPENNEST_TELEGRAM_POLLING_ENABLED`, `OPENNEST_DEVELOPMENT_AUTH` | `false` |
 
-Leave sandbox credentials and `OPENNEST_DEV_LAN_ORIGINS` out of the service. Use the secret fields for each service individually. Avoid copying a local `.env` or pasting connection URLs into a hostname field.
+Current deployments can keep explicit `OPENNEST_DATA_MODE=PRIMARY` and `OPENNEST_UI_MODE=PRIMARY`. Remove retired sandbox credentials and any enabled persona, reset, or telemetry flags from the environment. Keep `OPENNEST_DEV_LAN_ORIGINS` local. Use the secret fields for each service individually. Avoid copying a local `.env` or pasting connection URLs into a hostname field.
 
 Deploy the approved rehearsal revision. Once it accepts TCP connections, run this from a client allowed to reach the rehearsal. Replace the example API origin with its actual HTTPS address.
 
@@ -115,7 +115,6 @@ ORDER BY installed_rank;
 
    | Variable | Example or source |
    | --- | --- |
-   | `OPENNEST_UI_MODE` | `PRIMARY` |
    | `OPENNEST_SITE_ORIGIN` | `https://open-nest.space` |
    | `OPENNEST_API_ORIGIN` | `https://api.open-nest.space` |
    | `OPENNEST_SOURCE_REVISION` | Exact published 40-character lowercase Git SHA for this release |

@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 class TelegramSettingsTests {
 
     private static final String PRIMARY_TOKEN = "123456789:fabricated_primary_bot_token_canary";
-    private static final String SANDBOX_TOKEN = "987654321:fabricated_sandbox_bot_token_canary";
     private static final String WEBHOOK_SECRET = "fabricated_primary_webhook_secret_canary";
     private static final String HMAC_KEY = "fabricated_primary_otp_hmac_key_canary";
     private static final String SAFE_FAILURE = "Invalid OpenNest Telegram settings; check credentials, transport and deployment isolation";
@@ -45,32 +44,13 @@ class TelegramSettingsTests {
     void selectsPrimaryCredentialsAndRetainsSelectionAfterConstruction() {
         var environment = configured();
         var settings = new TelegramSettings(environment);
-        environment.withProperty("opennest.deployment.data-mode", "SANDBOX")
-                .withProperty("TELEGRAM_BOT_TOKEN", SANDBOX_TOKEN);
+        environment.withProperty("TELEGRAM_BOT_TOKEN", "1234567:another_fabricated_bot_token");
         assertThat(settings.enabled()).isTrue();
         assertThat(settings.username()).isEqualTo("OpenNestPrimaryBot");
         assertThat(settings.token()).isEqualTo(PRIMARY_TOKEN);
         assertThat(settings.webhookSecret()).isEqualTo(WEBHOOK_SECRET);
         assertThat(settings.hmacKey()).isEqualTo(HMAC_KEY);
         assertThat(settings.realm()).isEqualTo("development:primary");
-    }
-
-    @Test
-    void selectsSeparateSandboxConfigurationWhileContactActionsStayDisabled() {
-        var environment = configured().withProperty("opennest.deployment.data-mode", "sandbox")
-                .withProperty("opennest.identity.telegram-enabled", "false")
-                .withProperty("SANDBOX_TELEGRAM_BOT_USERNAME", "OpenNestSandboxBot")
-                .withProperty("SANDBOX_TELEGRAM_BOT_TOKEN", SANDBOX_TOKEN)
-                .withProperty("SANDBOX_TELEGRAM_WEBHOOK_SECRET", "fabricated_sandbox_webhook_secret_canary")
-                .withProperty("SANDBOX_TELEGRAM_OTP_HMAC_KEY", "fabricated_sandbox_otp_hmac_key_canary");
-        var settings = new TelegramSettings(environment);
-        assertThat(settings.enabled()).isFalse();
-        assertThat(settings.realm()).isEqualTo("development:sandbox");
-        assertThat(settings.username()).isEqualTo("OpenNestSandboxBot");
-        assertThat(settings.token()).isEqualTo(SANDBOX_TOKEN);
-        assertThat(settings.webhookSecret()).isEqualTo("fabricated_sandbox_webhook_secret_canary");
-        assertThat(settings.hmacKey()).isEqualTo("fabricated_sandbox_otp_hmac_key_canary");
-        assertRejected(environment.withProperty("opennest.identity.telegram-enabled", "true"));
     }
 
     @ParameterizedTest
@@ -109,29 +89,6 @@ class TelegramSettingsTests {
         assertThat(settings.production()).isTrue();
         assertThat(settings.realm()).isEqualTo("production:primary");
         assertThat(settings.polling()).isFalse();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"SANDBOX_TELEGRAM_BOT_TOKEN", "SANDBOX_TELEGRAM_WEBHOOK_SECRET", "SANDBOX_TELEGRAM_OTP_HMAC_KEY"})
-    void productionRejectsEverySandboxSecretEvenWhenDisabled(String key) {
-        for (String enabled : new String[] {"true", "false"}) {
-            assertRejected(configured().withProperty("opennest.deployment.environment", "PRODUCTION")
-                    .withProperty("opennest.identity.telegram-enabled", enabled).withProperty(key, "fabricated-sandbox-canary"));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"BOT_USERNAME", "BOT_TOKEN", "WEBHOOK_SECRET", "OTP_HMAC_KEY"})
-    void rejectsSharedPrimaryAndSandboxConfigurationEvenWhenDisabled(String suffix) {
-        var environment = configured().withProperty("opennest.identity.telegram-enabled", "false");
-        String shared = environment.getRequiredProperty("TELEGRAM_" + suffix);
-        environment.withProperty("SANDBOX_TELEGRAM_" + suffix, shared);
-        assertRejected(environment);
-    }
-
-    @Test
-    void botNamesAreComparedWithoutCase() {
-        assertRejected(configured().withProperty("SANDBOX_TELEGRAM_BOT_USERNAME", "opennestprimarybot"));
     }
 
     @ParameterizedTest
@@ -176,9 +133,8 @@ class TelegramSettingsTests {
     }
 
     @Test
-    void rejectsUnknownDeploymentModes() {
+    void rejectsUnknownRuntimeEnvironments() {
         assertRejected(configured().withProperty("opennest.deployment.environment", "STAGING"));
-        assertRejected(configured().withProperty("opennest.deployment.data-mode", "DEMO"));
     }
 
     @Test
@@ -187,7 +143,7 @@ class TelegramSettingsTests {
         var failure = catchThrowable(() -> new TelegramSettings(configured()
                 .withProperty("TELEGRAM_BOT_TOKEN", PRIMARY_TOKEN + "/unsafe")));
         assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessage(SAFE_FAILURE).hasNoCause();
-        assertThat(failure.toString()).doesNotContain(PRIMARY_TOKEN, SANDBOX_TOKEN, WEBHOOK_SECRET, HMAC_KEY);
+        assertThat(failure.toString()).doesNotContain(PRIMARY_TOKEN, WEBHOOK_SECRET, HMAC_KEY);
     }
 
     private MockEnvironment configured() {

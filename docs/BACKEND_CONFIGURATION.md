@@ -1,19 +1,15 @@
 # OpenNest backend configuration
 
-Phase 1 supplies guarded stores, Flyway, Hibernate validation, and safe HTTP errors. Current Telegram-only identity configuration is in the [setup guide](TELEGRAM_HANDOFF.md). Authentication-disabled mode permits public listing reads and denies protected routes. Phase 3 listings exist; Phase 4 interaction operations are implemented; explicit sandbox personas and operator CLI operations are documented in PHASE4_HANDOFF.md. Diagnostic HTTP endpoints remain unavailable.
+Phase 1 supplies guarded stores, Flyway, Hibernate validation, and safe HTTP errors. Current Telegram-only identity configuration is in the [setup guide](TELEGRAM_HANDOFF.md). Authentication-disabled mode permits public listing reads and denies protected routes. Phase 3 listings exist; Phase 4 interaction operations are implemented. Diagnostic HTTP endpoints remain unavailable.
 
 ## Deployment selection
 
-`OPENNEST_ENVIRONMENT` selects runtime policy independently of `OPENNEST_DATA_MODE`, which selects one datastore pair at process startup. Both are server configuration, never request inputs. Spring profiles do not select either setting.
+`OPENNEST_ENVIRONMENT` selects runtime policy independently of `OPENNEST_DATA_MODE`, which accepts only PRIMARY. Both are server configuration, never request inputs. Spring profiles do not select either setting.
 
 | Environment | Data mode | Startup policy |
 | --- | --- | --- |
-| DEVELOPMENT | PRIMARY | Default combination; active database password required. |
-| DEVELOPMENT | SANDBOX | Explicit opt-in; sandbox database password required and primary secrets unnecessary. |
-| PRODUCTION | PRIMARY | Database and Redis passwords required; all development/demo flags false; no sandbox datastore secrets supplied. |
-| PRODUCTION | SANDBOX | Rejected before clients are created. |
-
-Current sandbox configuration is for isolated development/preview work. This does not establish public recruiter hosting readiness or authorize production deployment.
+| DEVELOPMENT | PRIMARY | Default combination. A database password is required. |
+| PRODUCTION | PRIMARY | Database and Redis passwords are required. Development authentication is disabled. |
 
 The deployment post-processor runs after Spring config-data loading and before client construction. It binds immutable `opennest.deployment` settings, validates policy, then supplies the selected Boot datasource and Redis properties. Unknown properties under this prefix, unknown enum values, malformed booleans, and invalid ports fail startup. Configuration errors use fixed messages without echoing credentials or retaining binding exceptions containing input values.
 
@@ -24,23 +20,17 @@ The root [.env.example](../.env.example) is a development template. Docker Compo
 | Variables | Defaults and meaning |
 | --- | --- |
 | `OPENNEST_ENVIRONMENT` | `DEVELOPMENT`; accepts DEVELOPMENT or PRODUCTION. Set PRODUCTION explicitly for the real-data production backend. |
-| `OPENNEST_DATA_MODE` | `PRIMARY`; accepts PRIMARY or SANDBOX. |
+| `OPENNEST_DATA_MODE` | `PRIMARY`; accepts only PRIMARY. |
 | `OPENNEST_DEVELOPMENT_AUTH` | false; true is allowed only in DEVELOPMENT. This reserves policy for later substitutes; it does not implement authentication. |
-| `OPENNEST_PERSONA_SWITCHING`, `OPENNEST_DEMO_RESET`, `OPENNEST_DEMO_TELEMETRY` | false; true requires SANDBOX and is forbidden in PRODUCTION. Respectively enable persona APIs, scheduled/operator CLI resets, and operator CLI telemetry; reset and telemetry have no HTTP routes. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Primary PostgreSQL; defaults `127.0.0.1`, 5432, `opennest`, `opennest`, blank password. |
 | `DB_SSL_ROOT_CERT` | Optional absolute path to a readable PostgreSQL CA certificate file. Enables `sslmode=verify-full` for the primary database. |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER`, `REDIS_PASSWORD` | Primary Redis; defaults `127.0.0.1`, 6379, blank ACL username/password. Production requires a password; an optional username requires a password in every environment. |
-| `SANDBOX_DB_HOST`, `SANDBOX_DB_PORT`, `SANDBOX_DB_NAME`, `SANDBOX_DB_USER`, `SANDBOX_DB_PASSWORD` | Sandbox PostgreSQL; defaults `127.0.0.1`, 5433, `opennest_sandbox`, `opennest_sandbox`, blank password. |
-| `SANDBOX_DB_SSL_ROOT_CERT` | Optional CA certificate file for the sandbox database. Uses the same verification rules as `DB_SSL_ROOT_CERT`. |
-| `SANDBOX_REDIS_HOST`, `SANDBOX_REDIS_PORT`, `SANDBOX_REDIS_USER`, `SANDBOX_REDIS_PASSWORD` | Sandbox Redis; defaults `127.0.0.1`, 6380, blank ACL username/password. |
 
 Supply a hostname or IP literal and a port from 1 to 65535. Database names use letters, digits, underscores, or hyphens. OpenNest builds the JDBC URL from these values and passes credentials separately. With a CA file configured, pgJDBC verifies the certificate chain and the database hostname for both Flyway and application connections. The default JDBC behavior applies when the CA setting is empty. [pgJDBC TLS](https://jdbc.postgresql.org/documentation/ssl/)
 
-Configure primary and sandbox PostgreSQL on distinct host/port targets with different database names and users. If both passwords are supplied, they must differ. Redis also requires distinct host/port targets; logical databases alone do not provide isolation, so both clients use database 0. Redis passwords must differ when both are supplied. Host comparisons are case-insensitive and recognize common localhost/IPv4/IPv6 loopback aliases.
+A former recruiter configuration fails startup if it selects SANDBOX, enables a demo flag, or invokes a sandbox operator command. Production rejects retired sandbox credentials. Explicit false legacy demo flags are accepted for existing environments.
 
-Inactive-store non-secret declarations participate in overlap checks. Inactive-store passwords are optional; production rejects any nonblank sandbox database or Redis password. A sandbox process needs only its own secrets. Distinct aliases can still resolve to the same remote server; these checks validate declared settings and do not prove infrastructure isolation, database privileges, or credential rejection by real servers.
-
-The following settings are generated from the validated selection:
+The following settings are generated from the validated configuration:
 
 - PostgreSQL URL/user/password via Boot's JDBC auto-configuration; Hikari maximum pool size 5 and minimum idle 1.
 - Redis host/port/user/password via Boot's Lettuce client auto-configuration; database 0 and Redis repositories disabled.
@@ -65,10 +55,6 @@ Phase 1.5 passed 52 unit/context/module and 25 database tests; Phase 1.6 passed 
 
 Phase 1.8's [container-only isolation suite](BACKEND_ISOLATION.md) passed all 23 isolation tests on Linux amd64 Docker on 30 October 2026. It exercises actual PostgreSQL/Redis reads/writes, credential rejection, header handling, production guards, and migration/dependency failures. Redis still connects lazily, so unavailable Redis or a wrong password fails on use rather than necessarily preventing startup.
 
-Deployed network rejection and restricted server privileges remain deployment tasks. Phase 4 implements sandbox session/cookie separation and demo operations; hosted storage/network isolation still requires deployment verification. The local Compose stores are development-only. The [hosted setup guide](DEPLOYMENT_SETUP.md) maps Render service settings to the Supabase session pooler, mounted CA file and authenticated Key Value instance. Follow the [Docker Desktop guide](LOCAL_DOCKER_TESTING.md) for local store addresses and smoke checks.
+Deployed network rejection and restricted server privileges remain deployment tasks. Preview storage/network isolation requires deployment verification. The local Compose stores are development-only. The [hosted setup guide](DEPLOYMENT_SETUP.md) maps Render service settings to the Supabase session pooler, mounted CA file and authenticated Key Value instance. Follow the [Docker Desktop guide](LOCAL_DOCKER_TESTING.md) for local store addresses and smoke checks.
 
 Framework references: [externalized configuration](https://docs.spring.io/spring-boot/reference/features/external-config.html), [config-data processing order](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/context/config/ConfigDataEnvironmentPostProcessor.html), and [common application properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html). The checked backend uses Boot 4.1.1.
-
-## Phase 4 sandbox operations
-
-DEVELOPMENT/SANDBOX with OPENNEST_PERSONA_SWITCHING=true enables isolated persona sessions while OPENNEST_TELEGRAM_AUTH_ENABLED remains false. OPENNEST_DEMO_RESET enables the six-hour reset and manual reset command; OPENNEST_DEMO_TELEMETRY enables the aggregate telemetry command. Flags stay false by default and production rejects them. Operator commands use --opennest.sandbox.command=reset or telemetry and --spring.main.web-application-type=none with sandbox-only process configuration. No HTTP reset/telemetry routes exist. [The Phase 4 handoff](PHASE4_HANDOFF.md) records the API, first-initialization guard, metadata generation and verification.

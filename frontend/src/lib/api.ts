@@ -3,7 +3,7 @@ import { csrfSchema } from "./contracts";
 
 const messages: Record<number, string> = {
   400: "Check the fields and try again.",
-  401: "Your session ended. Sign in again, or select a sandbox persona.",
+  401: "Your session ended. Sign in again.",
   403: "This action is unavailable. Check your permissions and verified contact.",
   404: "This listing or resource is unavailable.",
   409: "This action conflicts with the current listing or account state. Refresh and review before trying again.",

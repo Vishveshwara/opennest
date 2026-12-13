@@ -131,7 +131,7 @@ export function SessionProvider({
       setStatus("ready");
       setEpoch((value) => value + 1);
       setNotice("");
-      router.replace(`${config.basePath}/`);
+      router.replace("/");
       router.refresh();
     } catch (error) {
       setNotice(errorMessage(error));

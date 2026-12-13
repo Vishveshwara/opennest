@@ -60,7 +60,7 @@ function quotaEndsAt(date: string) {
 }
 
 export function ListingContact({ listing }: { listing: ListingIdentity }) {
-  const { api, account, config } = useSession();
+  const { api, account } = useSession();
   const { refresh: refreshEligibility } = useContext(ReviewEligibility);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<
@@ -75,7 +75,7 @@ export function ListingContact({ listing }: { listing: ListingIdentity }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const canReveal = Boolean(
-    account && account.id !== listing.ownerId && config.mode !== "SANDBOX",
+    account && account.id !== listing.ownerId,
   );
   useEffect(() => {
     if (!canReveal) return;
@@ -139,7 +139,7 @@ export function ListingContact({ listing }: { listing: ListingIdentity }) {
     return (
       <Button asChild>
         <Link
-          href={`${config.basePath}${config.mode === "SANDBOX" ? "/personas" : "/login"}?returnTo=${encodeURIComponent(`${config.basePath}/listings/${listing.id}`)}`}
+          href={`/login?returnTo=${encodeURIComponent(`/listings/${listing.id}`)}`}
         >
           Sign in to connect
         </Link>
@@ -148,7 +148,7 @@ export function ListingContact({ listing }: { listing: ListingIdentity }) {
   if (account.id === listing.ownerId)
     return (
       <Button asChild variant="outline">
-        <Link href={`${config.basePath}/my-listings/${listing.id}`}>
+        <Link href={`/my-listings/${listing.id}`}>
           Manage this listing
         </Link>
       </Button>
@@ -156,9 +156,7 @@ export function ListingContact({ listing }: { listing: ListingIdentity }) {
   return (
     <div className="stack">
       {error && <Notice error>{error}</Notice>}
-      {config.mode === "SANDBOX" || state?.contactActionsEnabled === false ? (
-        <Notice>Contact actions are disabled in the recruiter sandbox.</Notice>
-      ) : contact ? (
+      {contact ? (
         <div className="revealed-contact">
           <p>Your authorized owner contact</p>
           <a href={`tel:${contact.phoneNumber}`}>

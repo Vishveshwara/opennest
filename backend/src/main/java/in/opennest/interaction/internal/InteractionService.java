@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import in.opennest.common.RequestFailure;
-import in.opennest.common.SandboxBoundary;
 import in.opennest.identity.CurrentAccount;
 import in.opennest.identity.InteractionAccounts;
 import in.opennest.listing.ListingInteractions;
@@ -23,11 +22,10 @@ class InteractionService {
     private final CurrentAccount current;
     private final InteractionAccounts accounts;
     private final ListingInteractions listings;
-    private final SandboxBoundary boundary;
 
     InteractionService(InteractionStore store, CurrentAccount current, InteractionAccounts accounts,
-            ListingInteractions listings, SandboxBoundary boundary) {
-        this.store = store; this.current = current; this.accounts = accounts; this.listings = listings; this.boundary = boundary;
+            ListingInteractions listings) {
+        this.store = store; this.current = current; this.accounts = accounts; this.listings = listings;
     }
     private UUID caller() { return current.id().orElseThrow(() -> new RequestFailure(RequestFailure.Kind.UNAUTHENTICATED)); }
 
@@ -36,7 +34,6 @@ class InteractionService {
      */
     Map<String, Object> reveal(UUID id, JsonNode body) {
         UUID caller = caller(); InteractionInput.empty(body);
-        if (boundary.sandbox()) throw new RequestFailure(RequestFailure.Kind.FORBIDDEN);
         return store.write(() -> {
             accounts.lock(caller);
             var instant = store.now();
@@ -117,8 +114,8 @@ class InteractionService {
             var review = store.review(caller, id);
             var result = new LinkedHashMap<String, Object>();
             result.put("hasHistoricalReveal", history); result.put("revealedToday", revealedToday(caller, id, day));
-            result.put("quotaDate", day); result.put("remainingReveals", boundary.sandbox() ? 0 : Math.max(0, 10 - used(caller, day)));
-            result.put("contactActionsEnabled", !boundary.sandbox());
+            result.put("quotaDate", day); result.put("remainingReveals", Math.max(0, 10 - used(caller, day)));
+            result.put("contactActionsEnabled", true);
             result.put("canReview", history && !owner && review == null);
             result.put("canReportBrokerage", history && !owner && (review == null || !Boolean.TRUE.equals(review.get("isAutoBrokerReport"))));
             result.put("review", review);

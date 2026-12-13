@@ -58,7 +58,6 @@ export function OwnerPage({ id }: { id?: string }) {
 }
 
 function OwnerContent({ id }: { id?: string }) {
-  const { config } = useSession();
   if (id === "new") return <CreateDraft />;
   if (id) return <ManageListing key={id} id={id} />;
   return (
@@ -69,7 +68,7 @@ function OwnerContent({ id }: { id?: string }) {
           <h1>My listings</h1>
         </div>
         <Button asChild>
-          <Link href={`${config.basePath}/my-listings/new`}>
+          <Link href="/my-listings/new">
             <Plus size={17} /> Create a draft
           </Link>
         </Button>
@@ -84,7 +83,7 @@ function OwnerContent({ id }: { id?: string }) {
 }
 
 function OwnerCollection() {
-  const { api, config } = useSession();
+  const { api } = useSession();
   const router = useRouter();
   const params = useSearchParams();
   const [result, setResult] = useState<z.infer<
@@ -101,7 +100,7 @@ function OwnerCollection() {
     const status = data.get("status");
     const query = new URLSearchParams();
     if (typeof status === "string" && status) query.set("status", status);
-    router.push(`${config.basePath}/my-listings?${query}`);
+    router.push(`/my-listings?${query}`);
   }
   useEffect(() => {
     let active = true;
@@ -123,7 +122,7 @@ function OwnerCollection() {
   const href = (page: number) => {
     const query = new URLSearchParams(filters);
     query.set("page", String(page));
-    return `${config.basePath}/my-listings?${query}`;
+    return `/my-listings?${query}`;
   };
   return (
     <>
@@ -152,7 +151,7 @@ function OwnerCollection() {
           <p>Create a draft, add your photos, then publish when it is ready.</p>
           <Link
             className="text-link"
-            href={`${config.basePath}/my-listings/new`}
+            href="/my-listings/new"
           >
             Create a draft
           </Link>
@@ -166,7 +165,7 @@ function OwnerCollection() {
                 {listing.status.replaceAll("_", " ")}
               </span>
               <h2>
-                <Link href={`${config.basePath}/my-listings/${listing.id}`}>
+                <Link href={`/my-listings/${listing.id}`}>
                   {listing.title}
                 </Link>
               </h2>
@@ -176,7 +175,7 @@ function OwnerCollection() {
               <p>{rentLabel(listing)}</p>
             </div>
             <Button asChild variant="outline">
-              <Link href={`${config.basePath}/my-listings/${listing.id}`}>
+              <Link href={`/my-listings/${listing.id}`}>
                 Manage listing
               </Link>
             </Button>
@@ -287,7 +286,7 @@ function inventory(data: FormData, entire: boolean) {
 }
 
 function CreateDraft() {
-  const { api, config } = useSession();
+  const { api } = useSession();
   const router = useRouter();
   const [category, setCategory] = useState("FLAT"),
     [mode, setMode] = useState("ENTIRE_FLAT"),
@@ -334,7 +333,7 @@ function CreateDraft() {
         "POST",
         body,
       );
-      router.replace(`${config.basePath}/my-listings/${value.id}`);
+      router.replace(`/my-listings/${value.id}`);
       router.refresh();
     } catch (error) {
       setError(
@@ -350,7 +349,7 @@ function CreateDraft() {
     category === "PG_HOSTEL" ? "person" : entire ? "property" : "room";
   return (
     <>
-      <Link href={`${config.basePath}/my-listings`} className="back-link">
+      <Link href="/my-listings" className="back-link">
         <ArrowLeft size={15} /> My listings
       </Link>
       <p className="eyebrow">First, the essentials</p>
@@ -524,7 +523,7 @@ function CreateDraft() {
 }
 
 function ManageListing({ id }: { id: string }) {
-  const { api, account, config } = useSession();
+  const { api, account } = useSession();
   const ownerId = account?.id;
   const router = useRouter();
   const [listing, setListing] = useState<OwnerListing | null>(null),
@@ -602,7 +601,7 @@ function ManageListing({ id }: { id: string }) {
         deletedListingSchema,
         "DELETE",
       );
-      router.replace(`${config.basePath}/my-listings`);
+      router.replace("/my-listings");
       router.refresh();
     } catch (error) {
       const stale = error instanceof ApiError && error.status === 409;
@@ -616,7 +615,7 @@ function ManageListing({ id }: { id: string }) {
         }
       } catch (readError) {
         if (!stale && readError instanceof ApiError && readError.status === 404) {
-          router.replace(`${config.basePath}/my-listings?deleted=1`);
+          router.replace(`/my-listings?deleted=1`);
           router.refresh();
           return;
         }
@@ -660,7 +659,7 @@ function ManageListing({ id }: { id: string }) {
   };
   return (
     <>
-      <Link href={`${config.basePath}/my-listings`} className="back-link">
+      <Link href="/my-listings" className="back-link">
         <ArrowLeft size={15} /> My listings
       </Link>
       <div className="page-heading">
@@ -675,7 +674,7 @@ function ManageListing({ id }: { id: string }) {
         </div>
         {listing.status !== "PAUSED" && (
           <Button asChild variant="outline">
-            <Link href={`${config.basePath}/listings/${id}`}>
+            <Link href={`/listings/${id}`}>
               View public listing
             </Link>
           </Button>

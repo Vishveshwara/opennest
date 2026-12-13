@@ -8,7 +8,7 @@ Status on 30 October 2026: the review-fix Java 25 build passed all 204 tests, in
 
 [Backend CI](../.github/workflows/backend.yml) runs on pull requests, pushes to main, and manual dispatch. It selects Eclipse Temurin Java 25 on an amd64 Ubuntu 24.04 runner. It uses the Maven Wrapper rather than the runner's Maven installation and enables both `schema-integration` and `isolation-integration`.
 
-The existing [Foundation workflow](../.github/workflows/foundation.yml) remains unchanged. It continues to check Compose configuration, context limits, PostGIS, primary/sandbox network separation, and persistence across container replacement.
+The [Foundation workflow](../.github/workflows/foundation.yml) checks Compose configuration, context limits, PostGIS, and persistence across container replacement.
 
 The backend workflow checks these gates:
 
@@ -49,11 +49,11 @@ Surefire/Failsafe reports and `backend-verification.json` are under `backend/tar
 
 For the current public API, frontend and both testing profiles, follow the [Docker Desktop runbook](LOCAL_DOCKER_TESTING.md). The following commands show the original host-Java setup.
 
-On a fresh checkout, copy `.env.example` to an untracked `.env` and set different local database passwords. Do not overwrite an existing `.env`. Start development stores:
+On a fresh checkout, copy `.env.example` to an untracked `.env` and set a local database password. Do not overwrite an existing `.env`. Start development stores:
 
 ```powershell
-docker compose --profile sandbox config --quiet
-docker compose --profile sandbox up -d --wait --wait-timeout 180
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 180
 ```
 
 Compose reads `.env`; Spring Boot does not. Supply `DB_PASSWORD` privately through the primary terminal's environment or IDE, matching the local Compose value. If you customized database names, users, addresses, or ports, supply those documented inputs too. After building, launch primary:
@@ -64,18 +64,9 @@ $env:OPENNEST_DATA_MODE = 'PRIMARY'
 java -jar backend/target/opennest-backend-0.0.1-SNAPSHOT.jar
 ```
 
-In a separate terminal, supply only the matching `SANDBOX_DB_PASSWORD` and any customized sandbox inputs, then launch sandbox:
+The backend applies the migrations, validates Hibernate mappings and starts the HTTP server. Redis is a lazy dependency; construction does not establish readiness. With authentication disabled, public listing search is available, owner reads require authentication and unsafe requests without CSRF receive 403. The service has no public health endpoint. Logging emits fixed HTTP status/error-ID events only. These are development commands, not production configuration.
 
-```powershell
-$env:OPENNEST_ENVIRONMENT = 'DEVELOPMENT'
-$env:OPENNEST_DATA_MODE = 'SANDBOX'
-$env:SERVER_PORT = '8081'
-java -jar backend/target/opennest-backend-0.0.1-SNAPSHOT.jar
-```
-
-Both processes apply the same migrations, then Hibernate validates. They stay running on separate HTTP ports. Redis is a lazy dependency; construction does not establish readiness. With authentication disabled, public listing search is available, owner reads require authentication and unsafe requests without CSRF receive 403. The service has no public health endpoint. Logging emits fixed HTTP status/error-ID events only. These are development commands, not production configuration.
-
-Stop each backend with Ctrl+C. `docker compose --profile sandbox down` stops development stores while retaining their named volumes. Production needs separately reviewed credentials, runtime roles, network/TLS configuration, and hosting. See [configuration](BACKEND_CONFIGURATION.md), [migration behavior](BACKEND_MIGRATIONS.md), and [deployment decisions](DEPLOYMENT_STACK.md).
+Stop the backend with Ctrl+C. `docker compose down` stops development stores while retaining their named volumes. Production needs separately reviewed credentials, runtime roles, network/TLS configuration, and hosting. See [configuration](BACKEND_CONFIGURATION.md), [migration behavior](BACKEND_MIGRATIONS.md), and [deployment decisions](DEPLOYMENT_STACK.md).
 
 ## Scope and remaining work
 

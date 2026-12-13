@@ -55,9 +55,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("builds PRIMARY robots rules with sitemap and private disallows", () => {
+it("builds robots rules with sitemap and private disallows", () => {
   expect(
-    buildRobots({ mode: "PRIMARY", siteOrigin: "https://open-nest.space" }),
+    buildRobots({ siteOrigin: "https://open-nest.space" }),
   ).toEqual({
     rules: {
       userAgent: "*",
@@ -66,34 +66,11 @@ it("builds PRIMARY robots rules with sitemap and private disallows", () => {
         "/login",
         "/account",
         "/my-listings",
-        "/recruiter-sandbox",
         "/api/",
       ],
     },
     sitemap: "https://open-nest.space/sitemap.xml",
   });
-});
-
-it("disallows all crawling in SANDBOX mode", () => {
-  expect(
-    buildRobots({ mode: "SANDBOX", siteOrigin: "http://localhost:3001" }),
-  ).toEqual({
-    rules: {
-      userAgent: "*",
-      disallow: "/",
-    },
-  });
-});
-
-it("returns an empty sitemap in SANDBOX mode", async () => {
-  const fetchSpy = vi.spyOn(globalThis, "fetch");
-  const result = await buildSitemap({
-    mode: "SANDBOX",
-    siteOrigin: "http://localhost:3001",
-    apiOrigin: "http://localhost:8081",
-  });
-  expect(result).toEqual([]);
-  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("builds sitemap from paginated public active listings", async () => {
@@ -113,7 +90,6 @@ it("builds sitemap from paginated public active listings", async () => {
     ),
   );
   const result = await buildSitemap({
-    mode: "PRIMARY",
     siteOrigin: "https://open-nest.space",
     apiOrigin: "https://api.open-nest.space",
   });
@@ -136,7 +112,6 @@ it("builds sitemap from paginated public active listings", async () => {
 it("falls back to the homepage in sitemap when the API is unavailable", async () => {
   vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
   const result = await buildSitemap({
-    mode: "PRIMARY",
     siteOrigin: "https://open-nest.space",
     apiOrigin: "https://api.open-nest.space",
   });

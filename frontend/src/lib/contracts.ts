@@ -144,7 +144,6 @@ export const stateSchema = z.object({
   revealedToday: z.boolean(),
   quotaDate: z.iso.date(),
   remainingReveals: z.number().int(),
-  contactActionsEnabled: z.boolean(),
   canReview: z.boolean(),
   canReportBrokerage: z.boolean(),
   review: reviewSchema.nullable(),
@@ -185,7 +184,7 @@ export const challengeStatusSchema = z.object({
   resendAt: z.iso.datetime({ offset: true }).optional(),
   resendsRemaining: z.number().int().min(0).max(3).optional(),
 });
-export const authenticatedSchema = z.object({
+const authenticatedSchema = z.object({
   status: z.literal("AUTHENTICATED"),
 });
 export const loginCompletionSchema = z.discriminatedUnion("status", [
@@ -195,9 +194,6 @@ export const loginCompletionSchema = z.discriminatedUnion("status", [
 export const csrfSchema = z.object({
   token: z.string(),
   headerName: z.literal("X-CSRF-TOKEN"),
-});
-export const personasSchema = z.object({
-  personas: z.array(z.object({ key: z.string(), displayName: z.string() })),
 });
 export const presignSchema = z.object({
   imageId: uuid,

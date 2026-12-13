@@ -189,24 +189,23 @@ export function searchParamsObject(
   return params;
 }
 
-export function safeReturnPath(value: string | null, basePath = "") {
+export function safeReturnPath(value: string | null) {
   if (
     !value ||
     !value.startsWith("/") ||
     value.startsWith("//") ||
     /[\\\u0000-\u0020]/.test(value)
   )
-    return `${basePath}/`;
+    return "/";
   try {
     const url = new URL(value, "https://open-nest.space");
     if (
       url.origin !== "https://open-nest.space" ||
-      url.pathname.startsWith("//") ||
-      (basePath && !url.pathname.startsWith(`${basePath}/`))
+      url.pathname.startsWith("//")
     )
-      return `${basePath}/`;
+      return "/";
     return url.pathname + url.search;
   } catch {
-    return `${basePath}/`;
+    return "/";
   }
 }

@@ -7,7 +7,7 @@ import {
   challengeStatusSchema,
   loginCompletionSchema,
 } from "@/lib/contracts";
-import { Login, Personas } from "./auth";
+import { Login } from "./auth";
 
 const doubles = vi.hoisted(() => ({
   api: { request: vi.fn(), token: vi.fn() },
@@ -23,7 +23,6 @@ vi.mock("./session", () => ({
   useSession: () => ({
     api: doubles.api,
     rotate: doubles.rotate,
-    config: { basePath: "", mode: "PRIMARY" },
   }),
 }));
 
@@ -234,17 +233,6 @@ it("signs an existing account in without asking for a name or submitting a repla
     `${challengePath}/complete`, loginCompletionSchema, "POST", { code },
   );
   expect(doubles.rotate).toHaveBeenCalledOnce();
-  expect(doubles.router.replace).toHaveBeenCalledWith("/account");
-});
-
-it("rotates and navigates after selecting a persona", async () => {
-  doubles.api.request
-    .mockResolvedValueOnce({ personas: [{ key: "owner", displayName: "Test owner" }] })
-    .mockResolvedValueOnce({ status: "AUTHENTICATED" });
-  await act(async () => render(<Personas />));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Test owner/ })));
-  expect(doubles.rotate).toHaveBeenCalledBefore(doubles.router.replace);
-  expect(doubles.api.token).not.toHaveBeenCalled();
   expect(doubles.router.replace).toHaveBeenCalledWith("/account");
 });
 

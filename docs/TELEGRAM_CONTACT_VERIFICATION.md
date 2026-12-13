@@ -22,7 +22,7 @@ Current contact provenance stays in one private V4 receipt per verified account.
 
 Production uses HTTPS webhooks and an independent secret_token as documented by [setWebhook](https://core.telegram.org/bots/api#setwebhook). Exactly one matching X-Telegram-Bot-Api-Secret-Token header is required before parsing the body. Telegram does not supply a Meta-style body HMAC. Only message updates are selected. JSON/body bounds, deduplicated update IDs, and sender/freshness checks apply.
 
-Explicit development polling uses a separate bot/update stream, one leased Redis consumer, persisted acknowledged offsets, and getMe/getWebhookInfo validation. It refuses an existing webhook, never deletes it automatically, and cannot run in production. Recruiter authentication/contact actions stay disabled.
+Explicit development polling uses a separate bot/update stream, one leased Redis consumer, persisted acknowledged offsets, and getMe/getWebhookInfo validation. It refuses an existing webhook, never deletes it automatically, and cannot run in production.
 
 The fixed-host HTTP client disables redirects and bounds connection, total response time, and body bytes. OpenNest permits one send per second per private chat and 25 per second in aggregate, honoring 429/retry_after. Ambiguous delivery failures retry the same prepared code without approving a user. Delivery acknowledgement is fenced by the salt generation. Reopening an active deep link or plain /start on the bound chat resumes the flow; an unbound/cancelled link gives browser restart guidance. A verified OTP awaiting a name directs the user back to that browser.
 

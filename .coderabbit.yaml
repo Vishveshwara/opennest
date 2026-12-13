@@ -11,7 +11,7 @@ reviews:
       instructions: >-
         Review against AGENTS.md and docs/PROJECT_PLAN.md. Distinguish planned
         behavior from implemented behavior. Prioritize correctness, secrets,
-        authorization, sandbox isolation, and concurrency over style.
+        authorization, deployment isolation, and concurrency over style.
         Require matching API/schema context updates for behavioral changes.
         Enforce OpenNest as the product name, with lowercase opennest for technical
         identifiers. Require India-wide launch support, nationwide search when
@@ -24,13 +24,13 @@ reviews:
         Check transactional listing/reveal quotas, Google OIDC state/nonce/PKCE,
         session fixation and CSRF defenses, safe identity linking, deferred
         WhatsApp signature/replay checks, owner authorization, report idempotency, and production
-        rejection of demo credentials. Sandbox headers cannot select a database.
+        rejection of retired sandbox credentials. Request headers cannot select a database.
         No automatic listing suspension based on reports or ratings.
     - path: "frontend/**"
       instructions: >-
         Preserve TweakCN variables and semantic tokens. Check accessibility,
         mobile usability, private-data cache leaks, and immediate warning updates.
-        No public navigation to recruiter tools; hidden links are not security.
+        Recruiter routes and persona authentication are retired.
         Show PG prices per person per month, entire-flat prices per property per
         month, and individual flat-room prices per room per month. Distinguish
         bedrooms/BHK, available rooms, and whole-flat availability.

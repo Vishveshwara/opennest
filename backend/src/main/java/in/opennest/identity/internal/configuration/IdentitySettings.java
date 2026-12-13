@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
-public record IdentitySettings(boolean telegramEnabled, Origins primary, Origins sandbox) {
+public record IdentitySettings(boolean telegramEnabled, Origins primary) {
 
     public record Origins(String backendOrigin, String frontendOrigin) {
         @Override public String toString() { return "Origins[redacted]"; }
@@ -28,7 +28,7 @@ public record IdentitySettings(boolean telegramEnabled, Origins primary, Origins
             }
             var settings = Binder.get(environment).bind("opennest.identity", Bindable.of(IdentitySettings.class))
                     .orElseThrow(IllegalStateException::new);
-            settings = new IdentitySettings(Boolean.parseBoolean(flag), settings.primary(), settings.sandbox());
+            settings = new IdentitySettings(Boolean.parseBoolean(flag), settings.primary());
             boolean production = production(environment);
             developmentFrontendOrigins(environment);
             if (production) {
@@ -37,11 +37,9 @@ public record IdentitySettings(boolean telegramEnabled, Origins primary, Origins
                     require(environment.getProperty(key, "").isBlank());
                 }
             }
-            if (settings.telegramEnabled() || sandboxSessions(environment)) {
-                var selected = settings.selected(environment);
-                origin(selected.backendOrigin(), production);
-                origin(selected.frontendOrigin(), production);
-                require(!selected.backendOrigin().equals((sandbox(environment) ? settings.primary() : settings.sandbox()).backendOrigin()));
+            if (settings.telegramEnabled()) {
+                origin(settings.primary().backendOrigin(), production);
+                origin(settings.primary().frontendOrigin(), production);
             }
             return settings;
         } catch (RuntimeException failure) {
@@ -49,12 +47,11 @@ public record IdentitySettings(boolean telegramEnabled, Origins primary, Origins
         }
     }
 
-    public Origins selected(Environment environment) { return sandbox(environment) ? sandbox : primary; }
     public static List<String> developmentFrontendOrigins(Environment environment) {
         try {
             String configured = environment.getProperty("OPENNEST_DEV_LAN_ORIGINS", "").strip();
             if (configured.isEmpty()) return List.of();
-            require(!production(environment) && !sandbox(environment));
+            require(!production(environment));
             String[] origins = configured.split(",", -1);
             require(origins.length <= 8);
             return Arrays.stream(origins).map(String::strip).peek(value -> {
@@ -76,24 +73,14 @@ public record IdentitySettings(boolean telegramEnabled, Origins primary, Origins
             throw new IllegalStateException("Invalid OpenNest identity settings; check credentials, origins and deployment isolation");
         }
     }
-    /**
-     * Enables persona sessions only for explicitly opted-in development sandbox deployments.
-     */
-    public static boolean sandboxSessions(Environment environment) {
-        return sandbox(environment) && !production(environment)
-                && environment.getProperty("opennest.deployment.features.persona-switching", Boolean.class, false);
-    }
     public static boolean production(Environment environment) {
         return "PRODUCTION".equalsIgnoreCase(environment.getProperty("opennest.deployment.environment", "DEVELOPMENT").strip());
     }
-    public static boolean sandbox(Environment environment) {
-        return "SANDBOX".equalsIgnoreCase(environment.getProperty("opennest.deployment.data-mode", "PRIMARY").strip());
-    }
     public static String realm(Environment environment) {
-        return (production(environment) ? "production" : "development") + ":" + (sandbox(environment) ? "sandbox" : "primary");
+        return (production(environment) ? "production" : "development") + ":primary";
     }
     public static String cookieName(Environment environment) {
-        return production(environment) ? "__Host-OPENNEST_SESSION" : sandbox(environment) ? "OPENNEST_SANDBOX_SESSION" : "OPENNEST_SESSION";
+        return production(environment) ? "__Host-OPENNEST_SESSION" : "OPENNEST_SESSION";
     }
     private static void origin(String value, boolean production) {
         var uri = URI.create(value);

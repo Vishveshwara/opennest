@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Primary;
 @TestConfiguration(proxyBeanMethods = false)
 public class FrontendStorageFixture {
     @Bean(destroyMethod = "close") @Primary
-    public BrowserStorage frontendBrowserStorage(org.springframework.core.env.Environment environment) throws IOException { return new BrowserStorage(Set.of(environment.getProperty("OPENNEST_FRONTEND_ORIGIN", "http://localhost:3000"), environment.getProperty("SANDBOX_FRONTEND_ORIGIN", "http://localhost:3001"))); }
+    public BrowserStorage frontendBrowserStorage(org.springframework.core.env.Environment environment) throws IOException { return new BrowserStorage(Set.of(environment.getProperty("OPENNEST_FRONTEND_ORIGIN", "http://localhost:3000"))); }
 
     public static final class BrowserStorage implements StorageObjects, AutoCloseable {
         private record Reservation(String key, String type, long size, Instant expires) {}

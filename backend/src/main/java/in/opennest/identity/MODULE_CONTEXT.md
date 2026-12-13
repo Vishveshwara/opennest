@@ -10,7 +10,7 @@
 - V4 current receipt retained for verified account lifetime, no history/username/vCard/plaintext OTP. Future account erasure/contact replacement must remove dependent private receipts.
 - Controller rotates session ID, clears CSRF, explicitly saves minimal realm-bound principal, and privately carries retry binding across rotation. Status COMPLETED is a database receipt, not proof of browser authentication. Mutations require freshly fetched CSRF after login.
 - Versioned Redis namespace invalidates old provider sessions. Cookies host-only/HttpOnly/Lax, Secure in production/HTTPS; 30-minute idle/24-hour absolute authenticated limits. Separate store/cookie/realm rejects replay; no header-based authorization.
-- Telegram opt-in OPENNEST_TELEGRAM_AUTH_ENABLED, PRIMARY only. Production secret-header HTTPS webhooks; explicit development-only polling refuses registered webhook and uses Redis lease/persisted offsets. Sandbox contact actions, removed provider settings and console OTP are rejected.
+- Telegram opt-in OPENNEST_TELEGRAM_AUTH_ENABLED, PRIMARY only. Production secret-header HTTPS webhooks; explicit development-only polling refuses registered webhook and uses Redis lease/persisted offsets. Removed provider settings and console OTP are rejected.
 - Redis Lua enforces TTL, starts/attempts/send/poll limits, chat binding and update deduplication. Codes/contacts/secrets never enter logs/browser status APIs. Fixed-host client disables redirects/paid sends and bounds body/time, honors retry_after.
 - AccountStore retains typed REQUIRED/read-only profile/contact reads, preserving original failures if rollback also fails. Telegram JDBC transactions own sign-in writes; no old provider login helper remains.
 - Listing publication consults verified contact and owner-row lock, then separately enforces images/quotas/versions. Login cannot bypass publication. Identity view exposes only ID/name/trust aggregates; no contact/provider fields.
@@ -19,12 +19,10 @@
 
 - Current proof and manual status: docs/API_VERIFICATION.md records all listing HTTP routes exercised through Telegram-created sessions with isolated image storage; maintainer confirmed real local OTP/profile. No OAuth library/wiring remains; deliberate reject guards and historical private schema are preserved.
 
-- Phase 4 adds public InteractionAccounts and PersonaSessions. Private contact DTOs redact toString; review aggregates are assigned within the interaction-owned owner-locked transaction.
-- Shared sessions/profile/CSRF/logout activate for Telegram PRIMARY or explicit DEVELOPMENT/SANDBOX personas. Telegram challenges/transport remain PRIMARY-only. Sandbox uses personas:v1 Redis namespace, allowlisted selection and generation-bound sessions.
-- Sandbox profile/session reads coordinate through SandboxBoundary; schema/application failures retain safe error classification. Phase 4 does not add any PRIMARY login alternative.
+- Profile, CSRF and logout activate with Telegram. Production and development retain their existing cookie names and Redis namespaces.
+- Phase 4 adds public InteractionAccounts. Private contact DTOs redact toString; review aggregates are assigned within the interaction-owned owner-locked transaction.
 
-- PersonaSessions requires the caller to hold the shared reset lock while reading generation and installing the session; SandboxController is the sole caller and owns that lock.
-- OPENNEST_DEV_LAN_ORIGINS is an explicit DEVELOPMENT/PRIMARY CORS opt-in for at most eight exact HTTP RFC1918 IPv4 origins. Production/sandbox reject it even with authentication disabled. Existing primary origin, host-only/Lax cookies, CSRF, realm and datastore isolation stay enforced.
+- OPENNEST_DEV_LAN_ORIGINS is an explicit DEVELOPMENT/PRIMARY CORS opt-in for at most eight exact HTTP RFC1918 IPv4 origins. Production rejects it even with authentication disabled. Existing primary origin, host-only/Lax cookies, CSRF, realm and datastore isolation stay enforced.
 
 - Named signup: correct OTP returns anonymous NAME_REQUIRED for new identities; same-session completion with normalized fullName 1..120 creates/authenticates atomically. Existing identities retain names. Three 30s fresh resends rotate salt/HMAC without resetting attempts/expiry; generation-fenced CODE_READY retries reuse the prepared code. Plain /start resumes the bound flow or gives browser guidance.
 - Unbound plain /start guidance points to the browser's copyable current-challenge /start command when Telegram reopens a chat without Start. No phone-based challenge lookup or automatic browser authentication is introduced.

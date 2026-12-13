@@ -8,7 +8,6 @@ import { z } from "zod";
 import AxeBuilder from "@axe-core/playwright";
 
 const primaryUi = process.env.E2E_PRIMARY_UI ?? "http://localhost:3000";
-const sandboxUi = process.env.E2E_SANDBOX_UI ?? "http://localhost:3001";
 
 async function controlledMap(page: Page) {
   await page.route("https://api.maptiler.com/**", (route) =>
@@ -76,7 +75,7 @@ test("extension HTML attributes and session network failure are handled", async 
 test("public search is keyboard accessible in both themes and survives map failure", async ({
   page,
 }) => {
-  await page.goto(`${sandboxUi}/recruiter-sandbox/`);
+  await page.goto("/");
   if (process.env.OPENNEST_CAPTURE_PUBLIC_PREVIEW === "1") {
     await page.screenshot({
       path: "test-results/public-search-light.png",
@@ -136,12 +135,13 @@ test("public search is keyboard accessible in both themes and survives map failu
 
 test("public search works without JavaScript at a narrow viewport", async ({ browser }) => {
   const context = await browser.newContext({
+    baseURL: primaryUi,
     javaScriptEnabled: false,
     viewport: { width: 320, height: 720 },
   });
   try {
     const page = await context.newPage();
-    await page.goto(`${sandboxUi}/recruiter-sandbox/`);
+    await page.goto("/");
     await expect(page.locator(".listing-card").first()).toBeVisible();
     await page.getByText("All filters", { exact: true }).click();
     await expect(page.getByLabel("Minimum quoted rent, INR")).toBeVisible();
@@ -155,28 +155,28 @@ test("public search works without JavaScript at a narrow viewport", async ({ bro
     await expect(page).toHaveURL(/sort=RENT_ASC/);
     await expect(page).toHaveURL(/city=Pune/);
     await expect(page.locator(".listing-card h3")).toHaveText([
-      "OpenNest fabricated PG in PUNE",
-      "OpenNest fabricated room in PUNE",
-      "OpenNest fabricated entire flat in PUNE",
+      "OpenNest test PG in Pune",
+      "OpenNest test room in Pune",
+      "OpenNest test entire flat in Pune",
     ]);
 
-    await page.goto(`${sandboxUi}/recruiter-sandbox/?city=Pune&category=PG_HOSTEL`);
+    await page.goto("/?city=Pune&category=PG_HOSTEL");
     await page.getByLabel("Place type").selectOption("FLAT");
     await page.getByText("All filters", { exact: true }).click();
     await page.getByLabel("Flat rental mode").selectOption("ENTIRE_FLAT");
     await page.getByLabel("Minimum bedrooms / BHK").fill("2");
     await page.getByRole("button", { name: "Find my place" }).click();
-    await expect(page.locator(".listing-card h3")).toHaveText("OpenNest fabricated entire flat in PUNE");
+    await expect(page.locator(".listing-card h3")).toHaveText("OpenNest test entire flat in Pune");
 
     await page.getByText("All filters", { exact: true }).click();
     await page.getByLabel("Flat rental mode").selectOption("ROOM");
     await page.getByLabel("Minimum available rooms").fill("2");
     await page.getByRole("button", { name: "Find my place" }).click();
-    await expect(page.locator(".listing-card h3")).toHaveText("OpenNest fabricated room in PUNE");
+    await expect(page.locator(".listing-card h3")).toHaveText("OpenNest test room in Pune");
     expect(new URL(page.url()).searchParams.get("minTotalRooms")).toBe("2");
 
     const longCity = "W".repeat(120);
-    await page.goto(`${sandboxUi}/recruiter-sandbox/?city=${longCity}`);
+    await page.goto(`/?city=${longCity}`);
     await expect(page.getByRole("heading", { name: `Places in ${longCity}` })).toBeVisible();
     expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(320);
   } finally {
@@ -403,7 +403,7 @@ test("Telegram, all rental modes, direct uploads, publication, reveals, reviews,
       radiusMeters: 2000,
     });
   }
-  await page.goto("/");
+  await page.goto("/?minRent=12000&maxRent=12002");
   await expect(page.locator(".listing-card:visible")).toHaveCount(3);
   const htmlResponse = await request.get("/");
   expect(htmlResponse.headers()["cache-control"]).toContain("no-store");
@@ -528,11 +528,11 @@ test("Telegram, all rental modes, direct uploads, publication, reveals, reviews,
   await expect(page.locator(`a[href="/my-listings/${ids[0]}"]`)).toHaveCount(0);
 });
 
-test("sandbox URL search, back navigation, mobile controls, personas, and isolation", async ({
+test("public URL search, back navigation, mobile controls, and retired recruiter URLs", async ({
   page,
   request,
 }) => {
-  await page.goto(`${sandboxUi}/recruiter-sandbox`);
+  await page.goto("/");
   await expect(page.locator(".listing-card:visible")).not.toHaveCount(0);
   await page.getByText("All filters", { exact: true }).click();
   await page
@@ -562,7 +562,7 @@ test("sandbox URL search, back navigation, mobile controls, personas, and isolat
   });
   await expect(page).toHaveURL(/sort=RENT_DESC/);
   await expect(page).toHaveURL(/size=10/);
-  await page.goto(`${sandboxUi}/recruiter-sandbox/?page=1&size=1`);
+  await page.goto("/?page=1&size=1");
   await expect(
     page.getByRole("link", { name: "Page 2", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -581,7 +581,7 @@ test("sandbox URL search, back navigation, mobile controls, personas, and isolat
   const workerResponse = webglAvailable
     ? page.waitForResponse((response) => {
         const url = new URL(response.url());
-        return url.origin === sandboxUi && /maplibre-gl-worker\.[^/]+\.mjs$/.test(url.pathname);
+        return url.origin === primaryUi && /maplibre-gl-worker\.[^/]+\.mjs$/.test(url.pathname);
       })
     : null;
   await page.getByRole("button", { name: "Map view", exact: true }).click();
@@ -597,7 +597,7 @@ test("sandbox URL search, back navigation, mobile controls, personas, and isolat
   }
   expect(workerErrors).toEqual([]);
   await expect(page.locator(".listing-card").first()).toBeVisible();
-  await page.goto(`${sandboxUi}/recruiter-sandbox/?size=1`);
+  await page.goto("/?size=1");
   await page.getByRole("button", { name: "Map view", exact: true }).click();
   const firstCard = page.locator(".listing-card h3 a").first();
   await firstCard.focus();
@@ -608,45 +608,11 @@ test("sandbox URL search, back navigation, mobile controls, personas, and isolat
   await expect(firstCard).not.toHaveText(previousTitle ?? "");
   await expect(page.getByRole("button", { name: "List view", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".listing-selected")).toHaveCount(0);
-  await page.goto(`${sandboxUi}/recruiter-sandbox/personas`);
-  await page
-    .getByRole("button")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "Demo seeker ready to review",
-        exact: true,
-      }),
-    })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Sign out", exact: true }),
-  ).toBeVisible();
-  await page.locator(".listing-card h3 a").first().click();
-  await expect(
-    page.getByText("Contact actions are disabled in the recruiter sandbox.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Reveal owner contact", exact: true }),
-  ).toHaveCount(0);
-  const primaryDenied = await request.get(`${primaryUi}/recruiter-sandbox`);
-  expect(primaryDenied.status()).toBe(404);
-  const reset = await request.post(`${process.env.E2E_CONTROL_ORIGIN}/reset`, {
-    headers: { "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "" },
-  });
-  expect(reset.ok()).toBe(true);
-  await page
-    .getByRole("link", { name: "List your place", exact: false })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Sign in to continue", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Sign out", exact: true }),
-  ).toHaveCount(0);
+  for (const path of ["/recruiter-sandbox", "/recruiter-sandbox/personas"]) {
+    expect((await request.get(path)).status()).toBe(404);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${sandboxUi}/recruiter-sandbox/`);
+  await page.goto("/");
   await page.getByText("All filters", { exact: true }).click();
   await page
     .getByRole("combobox", { name: "Place type", exact: true })
@@ -672,7 +638,7 @@ test("sandbox URL search, back navigation, mobile controls, personas, and isolat
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflow).toBe(false);
-  await page.goto(`${sandboxUi}/recruiter-sandbox/?sort=unknown`);
+  await page.goto("/?sort=unknown");
   await expect(
     page.getByRole("alert").filter({ hasText: "unsupported" }),
   ).toBeVisible();

@@ -14,7 +14,7 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-  const { mode, siteOrigin } = getConfig();
+  const { siteOrigin } = getConfig();
   return {
     metadataBase: new URL(siteOrigin),
     title: {
@@ -45,14 +45,11 @@ export function generateMetadata(): Metadata {
       title: SITE_TITLE,
       description: SITE_DESCRIPTION,
     },
-    robots:
-      mode === "SANDBOX"
-        ? { index: false, follow: false }
-        : {
-            index: true,
-            follow: true,
-            googleBot: { index: true, follow: true },
-          },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true },
+    },
   };
 }
 
@@ -65,14 +62,12 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
-        {config.mode === "PRIMARY" && (
-          <script
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{
-              __html: serializeJsonLd(websiteJsonLd(config.siteOrigin)),
-            }}
-          />
-        )}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(websiteJsonLd(config.siteOrigin)),
+          }}
+        />
         <SessionProvider config={config}>
           <Shell>{children}</Shell>
         </SessionProvider>

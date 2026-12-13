@@ -3,8 +3,8 @@
 - Implement one phase per request. Read `docs/ai-context/ARCHITECTURE_STATE.md`, `SCHEMA_INDEX.md`, and `API_CONTRACTS.md` first.
 - Read `docs/PROJECT_PLAN.md` for decisions and unresolved questions. Inspect only relevant modules; do not scan every source file.
 - The app's name is OpenNest everywhere: UI, metadata, documentation, generated examples, and review descriptions. Use lowercase `opennest` only for technical identifiers such as packages, database names, and repository paths; Java root package is `in.opennest`.
-- The planned public website is `https://open-nest.space`. Domain selection does not establish live hosting, DNS, TLS, or API/sandbox subdomain readiness.
-- Plan and implement India-wide listing support from launch. Do not introduce a default city, a city allowlist, or a city-specific rollout. An omitted search city means nationwide results; fabricated sandbox data must cover multiple Indian cities.
+- The planned public website is `https://open-nest.space`. Domain selection does not establish live hosting, DNS, TLS, or API subdomain readiness.
+- Plan and implement India-wide listing support from launch. Do not introduce a default city, a city allowlist, or a city-specific rollout. An omitted search city means nationwide results.
 - Listing search includes server-side pagination, allowlisted sorting, and composable filters from its first implementation. Read `docs/LISTING_SEARCH.md` before editing search; distinguish flat bedrooms/BHK from currently available rooms.
 - Distinguish implemented behavior from proposals. Never describe a planned endpoint or migration as live.
 - Read `docs/DEPLOYMENT_STACK.md` before changing hosting, image architecture, production configuration, or delivery workflows. The selected targets are Render for the backend, Supabase for PostgreSQL/PostGIS and Vercel for Next.js. Keep `docs/DEPLOYMENT_SETUP.md` and `docs/LOCAL_DOCKER_TESTING.md` aligned with the actual configuration and verification status.
@@ -19,8 +19,7 @@
 - Follow `docs/LISTING_MODEL.md`: PG_HOSTEL rent is INR per person/month; FLAT ENTIRE_FLAT is per property/month and FLAT ROOM is per room/month. Derive and display rentBasis with every price; keep whole-flat boolean availability separate from room counters.
 - Owners configure occupancy capacity: maxOccupants for an entire flat, maxSharingPerRoom for rooms. Return/display these limits without deriving them from BHK or multiplying rent by the allowed people.
 - OpenNest is licensed under GNU AGPL version 3 only (`AGPL-3.0-only`); preserve LICENSE and do not add an "or later" grant without maintainer instruction.
-- Recruiter mode uses a separate database/backend configuration and fabricated data. A client header is never authorization or a database selector.
-- Production must reject sandbox credentials and disable persona switching, demo resets, and demo telemetry endpoints.
+- Recruiter mode is retired. Reject legacy sandbox mode, persona, reset, and telemetry settings that attempt to enable it. Production must reject retired sandbox credentials. A client header is never authorization or a database selector. Preserve applied Flyway migrations.
 - Keep real phone numbers, credentials, session tokens, and OTPs out of logs, fixtures, unauthenticated DTOs, and Git. Private account/contact responses may expose only the caller's own or explicitly authorized contact data. Store user contacts in the private database after verification; configure service/bot contacts and provider secrets through the environment.
 - Enforce ownership, quotas, and review idempotency transactionally; write concurrency tests when implementing these behaviors.
 - Never auto-hide listings because of ratings or brokerage allegations. Public warnings must describe reports as allegations.

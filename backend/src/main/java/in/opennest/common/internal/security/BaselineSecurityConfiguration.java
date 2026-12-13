@@ -29,8 +29,7 @@ class BaselineSecurityConfiguration {
      */
     @Bean({"baselineCors", "applicationCors"})
     org.springframework.web.cors.CorsConfigurationSource baselineCors(org.springframework.core.env.Environment environment) {
-        String mode = environment.getProperty("opennest.deployment.data-mode", "PRIMARY");
-        String origin = environment.getProperty("opennest.identity." + (mode.equals("SANDBOX") ? "sandbox" : "primary") + ".frontend-origin", "http://localhost:3000");
+        String origin = environment.getProperty("opennest.identity.primary.frontend-origin", "http://localhost:3000");
         var cors = new org.springframework.web.cors.CorsConfiguration();
         try {
             var uri = java.net.URI.create(origin);

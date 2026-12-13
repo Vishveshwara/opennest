@@ -29,13 +29,12 @@ export async function listingMetadata({
 }: ListingProps): Promise<Metadata> {
   const { id } = await params;
   const listing = await readListing(id);
-  const { basePath } = getConfig();
   const title = `${listing.title} in ${listing.locality}, ${listing.city}`;
   const description = listing.description
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
-  const url = `${basePath}/listings/${listing.id}`;
+  const url = `/listings/${listing.id}`;
   return {
     title,
     description,
@@ -60,17 +59,15 @@ export async function ListingPage({ params }: ListingProps) {
   const config = getConfig();
   return (
     <>
-      {config.mode === "PRIMARY" && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: serializeJsonLd(
-              listingJsonLd(listing, config.siteOrigin, config.basePath),
-            ),
-          }}
-        />
-      )}
-      <Detail listing={listing} basePath={config.basePath} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(
+            listingJsonLd(listing, config.siteOrigin),
+          ),
+        }}
+      />
+      <Detail listing={listing} />
     </>
   );
 }

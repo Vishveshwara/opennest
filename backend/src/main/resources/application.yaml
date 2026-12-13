@@ -11,9 +11,6 @@ opennest:
     primary:
       backend-origin: ${OPENNEST_BACKEND_ORIGIN:http://localhost:8080}
       frontend-origin: ${OPENNEST_FRONTEND_ORIGIN:http://localhost:3000}
-    sandbox:
-      backend-origin: ${SANDBOX_BACKEND_ORIGIN:http://localhost:8081}
-      frontend-origin: ${SANDBOX_FRONTEND_ORIGIN:http://localhost:3001}
   deployment:
     environment: ${OPENNEST_ENVIRONMENT:DEVELOPMENT}
     data-mode: ${OPENNEST_DATA_MODE:PRIMARY}
@@ -35,16 +32,3 @@ opennest:
         port: ${REDIS_PORT:6379}
         username: ${REDIS_USER:}
         password: ${REDIS_PASSWORD:}
-    sandbox:
-      database:
-        host: ${SANDBOX_DB_HOST:127.0.0.1}
-        port: ${SANDBOX_DB_PORT:5433}
-        name: ${SANDBOX_DB_NAME:opennest_sandbox}
-        username: ${SANDBOX_DB_USER:opennest_sandbox}
-        password: ${SANDBOX_DB_PASSWORD:}
-        ssl-root-cert: ${SANDBOX_DB_SSL_ROOT_CERT:}
-      redis:
-        host: ${SANDBOX_REDIS_HOST:127.0.0.1}
-        port: ${SANDBOX_REDIS_PORT:6380}
-        username: ${SANDBOX_REDIS_USER:}
-        password: ${SANDBOX_REDIS_PASSWORD:}

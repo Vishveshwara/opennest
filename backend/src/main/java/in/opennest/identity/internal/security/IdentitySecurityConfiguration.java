@@ -3,7 +3,6 @@ package in.opennest.identity.internal.security;
 import java.time.Clock;
 import java.util.List;
 import in.opennest.common.HttpFailureResponse;
-import in.opennest.common.SandboxBoundary;
 import in.opennest.identity.internal.configuration.IdentitySettings;
 import in.opennest.identity.internal.telegram.TelegramSettings;
 import jakarta.servlet.DispatcherType;
@@ -49,7 +48,7 @@ class IdentitySecurityConfiguration {
         cookies.setCookiePath("/");
         cookies.setUseHttpOnlyCookie(true);
         cookies.setUseSecureCookie(IdentitySettings.production(environment)
-                || IdentitySettings.read(environment).selected(environment).backendOrigin().startsWith("https://"));
+                || IdentitySettings.read(environment).primary().backendOrigin().startsWith("https://"));
         cookies.setSameSite("Lax");
         return cookies;
     }
@@ -62,7 +61,7 @@ class IdentitySecurityConfiguration {
     @Bean({"identityCors", "applicationCors"}) CorsConfigurationSource identityCors(Environment environment) {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(java.util.stream.Stream.concat(
-                java.util.stream.Stream.of(IdentitySettings.read(environment).selected(environment).frontendOrigin()),
+                java.util.stream.Stream.of(IdentitySettings.read(environment).primary().frontendOrigin()),
                 IdentitySettings.developmentFrontendOrigins(environment).stream()).toList());
         cors.setAllowCredentials(true);
         cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
@@ -76,7 +75,6 @@ class IdentitySecurityConfiguration {
      */
     @Bean SecurityFilterChain identitySecurity(HttpSecurity http, Environment environment, HttpFailureResponse errors,
             Clock clock, CorsConfigurationSource identityCors, org.springframework.beans.factory.ObjectProvider<TelegramSettings> telegramProvider,
-            SandboxBoundary boundary,
             HttpSessionSecurityContextRepository identityContexts) throws Exception {
         var corsFilter = new CorsFilter(identityCors);
         corsFilter.setCorsProcessor(new DefaultCorsProcessor() {
@@ -92,8 +90,6 @@ class IdentitySecurityConfiguration {
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/auth/telegram/challenges/*").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/auth/telegram/challenges", "/api/v1/auth/telegram/challenges/*/complete", "/api/v1/auth/telegram/challenges/*/resend").permitAll()
                 .requestMatchers(webhook).permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/sandbox/personas", "/api/v1/sandbox/images/*.png").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/sandbox/personas/select").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/interactions/listings/*/reviews").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/interactions/listings/*/state").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/interactions/listings/*/reveal-phone",
@@ -111,7 +107,7 @@ class IdentitySecurityConfiguration {
                 .securityContext(context -> context.securityContextRepository(identityContexts))
                 .sessionManagement(sessions -> sessions.sessionFixation(fixation -> fixation.changeSessionId()))
                 .addFilterAt(corsFilter, CorsFilter.class)
-                .addFilterAfter(new SessionPolicyFilter(IdentitySettings.realm(environment), clock, errors, boundary), CorsFilter.class)
+                .addFilterAfter(new SessionPolicyFilter(IdentitySettings.realm(environment), clock, errors), CorsFilter.class)
                 .exceptionHandling(failures -> failures
                         .authenticationEntryPoint((request, response, failure) -> errors.write(response, 401))
                         .accessDeniedHandler((request, response, failure) -> errors.write(response, 403)))

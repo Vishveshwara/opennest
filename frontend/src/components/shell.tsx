@@ -12,7 +12,6 @@ import { Button } from "./ui/button";
 export function Shell({ children }: { children: React.ReactNode }) {
   const { config, account, status, logout } = useSession();
   const [dark, setDark] = useState(false);
-  const path = (value: string) => `${config.basePath}${value}`;
   function toggleTheme() {
     const value = !dark;
     setDark(value);
@@ -23,36 +22,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      {config.mode === "SANDBOX" && (
-        <div className="sandbox-banner">
-          Recruiter sandbox · Fabricated listings and personas · Contact actions
-          disabled · Resets every six hours
-        </div>
-      )}
       <header className="site-header">
         <div className="container header-inner">
-          <Link href={path("/")} className="brand" aria-label="OpenNest home">
+          <Link href="/" className="brand" aria-label="OpenNest home">
             <BrandMark dark={dark} />
             OpenNest<span className="brand-dot">.</span>
           </Link>
           <nav aria-label="Main navigation">
-            <Link href={path("/")} className="nav-link">
+            <Link href="/" className="nav-link">
               Find a place
             </Link>
-            {config.mode === "SANDBOX" && (
-              <Link href={path("/personas")} className="nav-link">
-                Personas
-              </Link>
-            )}
             <Button asChild variant="outline" size="small">
-              <Link href={path("/my-listings")}>
+              <Link href="/my-listings">
                 List your place <ArrowUpRight size={14} />
               </Link>
             </Button>
             {account ? (
               <>
                 <Link
-                  href={path("/account")}
+                  href="/account"
                   className="nav-link account-link"
                   aria-label={`My account: ${account.fullName}`}
                   title={account.fullName}
@@ -74,7 +62,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="nav-link">Sign-in unavailable</span>
             ) : (
               <Link
-                href={path(config.mode === "SANDBOX" ? "/personas" : "/login")}
+                href="/login"
                 className="nav-link"
               >
                 Sign in
@@ -97,7 +85,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <footer className="site-footer">
         <div className="container footer-inner">
           <div>
-            <Link href={path("/")} className="brand">
+            <Link href="/" className="brand">
               <BrandMark dark={dark} />
               OpenNest<span className="brand-dot">.</span>
             </Link>

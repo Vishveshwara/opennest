@@ -54,20 +54,6 @@ class DeploymentEnvironmentPostProcessorTests {
     }
 
     @Test
-    void selectsSandboxWithoutReceivingPrimarySecret() throws IOException {
-        var environment = environment(Map.of("OPENNEST_DATA_MODE", "SANDBOX",
-                "SANDBOX_DB_PASSWORD", "fabricated-sandbox-secret",
-                "OPENNEST_PERSONA_SWITCHING", "true", "OPENNEST_DEMO_RESET", "true",
-                "OPENNEST_DEMO_TELEMETRY", "true"));
-        process(environment);
-        assertThat(environment.getProperty("spring.datasource.url"))
-                .isEqualTo("jdbc:postgresql://127.0.0.1:5433/opennest_sandbox");
-        assertThat(environment.getProperty("spring.datasource.username")).isEqualTo("opennest_sandbox");
-        assertThat(environment.getProperty("spring.data.redis.port")).isEqualTo("6380");
-        assertThat(environment.getProperty("spring.data.redis.database")).isEqualTo("0");
-    }
-
-    @Test
     void acceptsProductionPrimaryWithRequiredSecrets() throws IOException {
         var environment = environment(production());
         process(environment);
@@ -90,16 +76,6 @@ class DeploymentEnvironmentPostProcessorTests {
     }
 
     @Test
-    void keepsThePrimaryCertificateOutOfSandboxConnections() throws IOException {
-        var environment = environment(Map.of("OPENNEST_DATA_MODE", "SANDBOX",
-                "SANDBOX_DB_PASSWORD", "fabricated-sandbox-secret",
-                "DB_SSL_ROOT_CERT", "fabricated-inactive-path"));
-        process(environment);
-        assertThat(environment.getProperty("spring.datasource.url"))
-                .isEqualTo("jdbc:postgresql://127.0.0.1:5433/opennest_sandbox");
-    }
-
-    @Test
     void rejectsAnInvalidOrMissingCertificateWithoutLoggingItsPath(@TempDir Path directory) throws IOException {
         for (String path : new String[] {"fabricated-relative-ca.crt", directory.resolve("fabricated-missing-ca.crt").toString()}) {
             var values = production();
@@ -119,34 +95,20 @@ class DeploymentEnvironmentPostProcessorTests {
         assertThat(environment.getProperty("opennest.deployment.data-mode")).isEqualTo("PRIMARY");
     }
 
-    @Test
-    void canonicalizesSandboxForDownstreamSecurityPolicies() throws IOException {
-        var environment = environment(Map.of("OPENNEST_DATA_MODE", "sand_box", "SANDBOX_DB_PASSWORD", "fabricated-sandbox-secret"));
-        process(environment);
-        assertThat(environment.getProperty("opennest.deployment.data-mode")).isEqualTo("SANDBOX");
-    }
-
-    @Test
-    void rejectsProductionSandboxMode() throws IOException {
-        var values = production();
-        values.put("OPENNEST_DATA_MODE", "SANDBOX");
-        assertRejected(values, "Production requires PRIMARY");
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"OPENNEST_DEVELOPMENT_AUTH", "OPENNEST_PERSONA_SWITCHING",
             "OPENNEST_DEMO_RESET", "OPENNEST_DEMO_TELEMETRY"})
     void rejectsEveryUnsafeProductionFlag(String flag) throws IOException {
         var values = production();
         values.put(flag, "true");
-        assertRejected(values, "Production forbids");
+        assertRejected(values, flag.equals("OPENNEST_DEVELOPMENT_AUTH") ? "Production forbids" : "OpenNest forbids retired demo operations");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"OPENNEST_PERSONA_SWITCHING", "OPENNEST_DEMO_RESET", "OPENNEST_DEMO_TELEMETRY"})
     void rejectsDemoFlagsOnDevelopmentPrimary(String flag) throws IOException {
         assertRejected(Map.of("DB_PASSWORD", "fabricated-primary-secret", flag, "true"),
-                "Demo operations require SANDBOX");
+                "OpenNest forbids retired demo operations");
     }
 
     @Test
@@ -156,7 +118,8 @@ class DeploymentEnvironmentPostProcessorTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"SANDBOX_DB_PASSWORD", "SANDBOX_REDIS_PASSWORD"})
+    @ValueSource(strings = {"SANDBOX_DB_PASSWORD", "SANDBOX_REDIS_PASSWORD", "SANDBOX_TELEGRAM_BOT_TOKEN",
+            "SANDBOX_TELEGRAM_WEBHOOK_SECRET", "SANDBOX_TELEGRAM_OTP_HMAC_KEY", "SANDBOX_R2_ACCESS_KEY_ID", "SANDBOX_R2_SECRET_KEY"})
     void rejectsSandboxSecretsInProduction(String key) throws IOException {
         var values = production();
         values.put(key, "fabricated-other-sandbox-secret");
@@ -166,8 +129,18 @@ class DeploymentEnvironmentPostProcessorTests {
     @Test
     void rejectsMissingActiveDatabasePassword() throws IOException {
         assertRejected(Map.of(), "Active database password is required");
-        assertRejected(Map.of("OPENNEST_DATA_MODE", "SANDBOX", "DB_PASSWORD", "fabricated-primary-secret"),
-                "Active database password is required");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEVELOPMENT", "PRODUCTION"})
+    void rejectsRetiredSandboxModeAndCommands(String runtime) throws IOException {
+        var values = production();
+        values.put("OPENNEST_ENVIRONMENT", runtime);
+        values.put("OPENNEST_DATA_MODE", "sand_box");
+        assertRejected(values, "OpenNest requires PRIMARY data mode");
+        values.put("OPENNEST_DATA_MODE", "PRIMARY");
+        values.put("opennest.sandbox.command", "reset");
+        assertRejected(values, "OpenNest forbids retired sandbox commands");
     }
 
     @Test
@@ -175,32 +148,6 @@ class DeploymentEnvironmentPostProcessorTests {
         var values = production();
         values.remove("REDIS_PASSWORD");
         assertRejected(values, "Production requires a Redis password");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"DB_PORT", "REDIS_PORT"})
-    void rejectsSharedStoreEndpointsEvenAcrossLoopbackAliases(String key) throws IOException {
-        var values = new HashMap<String, Object>();
-        values.put("DB_PASSWORD", "fabricated-primary-secret");
-        values.put("SANDBOX_" + key, key.equals("DB_PORT") ? "5432" : "6379");
-        values.put(key.equals("DB_PORT") ? "SANDBOX_DB_HOST" : "SANDBOX_REDIS_HOST", "localhost");
-        assertRejected(values, "endpoints must differ");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"DB_USER", "DB_NAME", "DB_PASSWORD"})
-    void rejectsSandboxDatabaseIdentityOrSecretReusedAsPrimary(String key) throws IOException {
-        var values = new HashMap<String, Object>();
-        values.put("DB_PASSWORD", "fabricated-primary-secret");
-        values.put("SANDBOX_" + key, key.equals("DB_USER") || key.equals("DB_NAME")
-                ? "opennest" : "fabricated-primary-secret");
-        assertRejected(values, "must differ");
-    }
-
-    @Test
-    void rejectsReusedRedisPasswords() throws IOException {
-        assertRejected(Map.of("DB_PASSWORD", "fabricated-primary-secret", "REDIS_PASSWORD", "fabricated-redis-secret",
-                "SANDBOX_REDIS_PASSWORD", "fabricated-redis-secret"), "Redis passwords must differ");
     }
 
     @ParameterizedTest
@@ -270,7 +217,7 @@ class DeploymentEnvironmentPostProcessorTests {
                 "--OPENNEST_DATA_MODE=PRIMARY", "--OPENNEST_DEMO_RESET=true",
                 "--DB_PASSWORD=fabricated-launch-database-secret",
                 "--REDIS_PASSWORD=fabricated-launch-redis-secret"))
-                .hasMessageContaining("Production forbids demo operations");
+                .hasMessageContaining("OpenNest forbids retired demo operations");
         assertThat(output).doesNotContain("fabricated-launch-");
     }
 

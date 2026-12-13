@@ -12,15 +12,13 @@ import { ListingPhotos } from "./listing-photos";
 
 export function Detail({
   listing,
-  basePath,
 }: {
   listing: Listing;
-  basePath: string;
 }) {
   const listingIdentity = { id: listing.id, ownerId: listing.ownerId };
   return (
     <div className="container section">
-      <Link href={`${basePath}/`} className="back-link">
+      <Link href="/" className="back-link">
         <ArrowLeft size={15} /> Back to places
       </Link>
       <div className="detail-heading">
