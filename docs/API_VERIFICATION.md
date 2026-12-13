@@ -1,6 +1,6 @@
 # OpenNest API verification with Telegram sessions
 
-This record covers the implemented authentication, listing, contact reveal, review/report and recruiter persona APIs. Sandbox image reads are HTTP routes, and reset and telemetry use the operator CLI. See [the interaction handoff](PHASE4_HANDOFF.md), [the frontend handoff](PHASE5_HANDOFF.md), and [listing verification](LISTINGS_HANDOFF.md).
+This record covers the implemented authentication, listing, contact reveal, and review/report APIs. See [the interaction handoff](PHASE4_HANDOFF.md), [the frontend handoff](PHASE5_HANDOFF.md), and [listing verification](LISTINGS_HANDOFF.md).
 
 On 10 November 2026 the maintainer completed a real local Telegram self-contact/OTP login in Postman and read the private profile with phoneVerified=true. The phone, account ID, cookies and code are deliberately absent from this record. This confirms local login/profile behavior; it does not establish hosted readiness or a live storage upload.
 
@@ -65,4 +65,4 @@ The Phase 3A result on 10 November 2026 was a clean Java 25/Linux amd64 Docker g
 
 ## Phase 4 interaction verification
 
-The Phase4IT real-store suite adds contact quota/retry/midnight and review/report race/rollback coverage, plus isolated sandbox persona/reset/generation checks. TelegramContactIT also authenticates two controlled Telegram browser sessions and exercises reveal, review, conversion/retry, public review pagination, caller state, ownership/CSRF denial and paused historical eligibility. These are controlled-provider checks; real Telegram contact-reveal/manual sandbox workflows, live R2 and hosted deployment are not established by them. Current gate evidence and Postman instructions are in [the Phase 4 handoff](PHASE4_HANDOFF.md).
+The Phase4IT real-store suite adds contact quota/retry/midnight and review/report race/rollback coverage. TelegramContactIT also authenticates two controlled Telegram browser sessions and exercises reveal, review, conversion/retry, public review pagination, caller state, ownership/CSRF denial and paused historical eligibility. These are controlled-provider checks; real Telegram contact-reveal workflows, live R2 and hosted deployment are not established by them. Current gate evidence and Postman instructions are in [the Phase 4 handoff](PHASE4_HANDOFF.md).

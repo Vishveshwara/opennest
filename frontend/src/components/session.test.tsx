@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { getConfig } from "@/lib/config";
 import { SessionProvider, useSession } from "./session";
 import { Shell } from "./shell";
-import { AuthGate, Personas } from "./auth";
+import { AuthGate } from "./auth";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
@@ -140,12 +140,18 @@ it("treats an anonymous 401 as an ordinary signed-out session", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-function RefreshCsrf() {
-  const { api } = useSession();
-  return <button onClick={() => void api.token().catch(() => {})}>Request CSRF</button>;
+
+function SessionActions() {
+  const { api, rotate } = useSession();
+  return (
+    <>
+      <button onClick={rotate}>Complete sign-in</button>
+      <button onClick={() => void api.token().catch(() => {})}>Request CSRF</button>
+    </>
+  );
 }
 
-it.each([200, 503])("checks the selected persona immediately and handles a %s profile response despite failed CSRF refresh", async (status) => {
+it.each([200, 503])("checks the signed-in account immediately and handles a %s profile response despite failed CSRF refresh", async (status) => {
   const abort = vi.spyOn(AbortController.prototype, "abort");
   const previousProfile = Promise.withResolvers<Response>();
   const selectedProfile = Promise.withResolvers<Response>();
@@ -159,33 +165,26 @@ it.each([200, 503])("checks the selected persona immediately and handles a %s pr
       return Response.json(profile);
     }
     if (url.endsWith("/api/v1/auth/csrf")) {
-      return ++csrfReads === 1
-        ? Response.json({ token: "test-csrf", headerName: "X-CSRF-TOKEN" })
-        : new Response(null, { status: 503 });
+      csrfReads++;
+      return new Response(null, { status: 503 });
     }
-    if (url.endsWith("/api/v1/sandbox/personas"))
-      return Response.json({ personas: [{ key: "resident", displayName: "Select Test Resident" }] });
-    if (url.endsWith("/api/v1/sandbox/personas/select"))
-      return Response.json({ status: "AUTHENTICATED" });
     throw new Error("Unexpected session request");
   }));
   render(
-    <SessionProvider config={{ ...getConfig(), mode: "SANDBOX", basePath: "/recruiter-sandbox" }}>
+    <SessionProvider config={getConfig()}>
       <Shell>
-        <Personas />
-        <RefreshCsrf />
+        <SessionActions />
       </Shell>
     </SessionProvider>,
   );
-  const persona = await screen.findByRole("button", { name: /Select Test Resident/ });
-  await act(async () => fireEvent.click(persona));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Complete sign-in" })));
   expect(abort).not.toHaveBeenCalled();
   expect(profileReads).toBe(2);
-  expect(csrfReads).toBe(1);
+  expect(csrfReads).toBe(0);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Request CSRF" })));
-  expect(csrfReads).toBe(2);
-  await act(async () => previousProfile.resolve(Response.json({ ...profile, fullName: "Previous persona" })));
-  expect(screen.queryByRole("link", { name: "My account: Previous persona" })).not.toBeInTheDocument();
+  expect(csrfReads).toBe(1);
+  await act(async () => previousProfile.resolve(Response.json({ ...profile, fullName: "Previous account" })));
+  expect(screen.queryByRole("link", { name: "My account: Previous account" })).not.toBeInTheDocument();
   await act(async () => selectedProfile.resolve(status === 200 ? Response.json(profile) : new Response(null, { status })));
   if (status === 503) {
     fireEvent.click(await screen.findByRole("button", { name: "Retry session check" }));

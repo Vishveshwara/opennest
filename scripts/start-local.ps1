@@ -31,8 +31,8 @@ try {
     if ($env:OPENNEST_ENVIRONMENT -ne 'DEVELOPMENT' -or $env:OPENNEST_DATA_MODE -ne 'PRIMARY') {
         throw 'This launcher supports DEVELOPMENT/PRIMARY only. Use the deployment-specific configuration for other modes.'
     }
-    if ([string]::IsNullOrWhiteSpace($env:DB_PASSWORD) -or [string]::IsNullOrWhiteSpace($env:SANDBOX_DB_PASSWORD)) {
-        throw 'Set distinct DB_PASSWORD and SANDBOX_DB_PASSWORD values in the private .env file. Preserve passwords for existing volumes.'
+    if ([string]::IsNullOrWhiteSpace($env:DB_PASSWORD)) {
+        throw 'Set DB_PASSWORD in the private .env file. Preserve the password for an existing volume.'
     }
     if ($env:OPENNEST_TELEGRAM_AUTH_ENABLED -ne 'true' -or [string]::IsNullOrWhiteSpace($env:TELEGRAM_BOT_TOKEN)) {
         throw 'Run scripts/setup-telegram-local.ps1 to configure Telegram authentication before starting OpenNest.'

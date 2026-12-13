@@ -1115,44 +1115,6 @@ textarea {
   top: 8px;
   right: 8px;
 }
-.sandbox-banner {
-  text-align: center;
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-  padding: 9px 20px;
-  font-size: 11px;
-}
-.persona-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  margin-top: 28px;
-}
-.persona-card {
-  text-align: left;
-  transition: box-shadow 0.2s;
-}
-.persona-card:hover {
-  box-shadow: var(--shadow-md);
-}
-.persona-card h2 {
-  margin-top: 20px;
-  font-size: 21px;
-}
-.persona-card .text-link {
-  font-size: 11px;
-}
-.avatar {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  background: var(--muted);
-  border-radius: 50%;
-  color: var(--text-primary);
-  font-family: var(--font-serif);
-  font-size: 20px;
-}
 .owner-filters {
   margin-block: 28px;
   align-items: flex-end;
@@ -1493,9 +1455,6 @@ input[type="checkbox"] {
   .owner-management aside {
     order: -1;
   }
-  .persona-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 @media (max-width: 520px) {
   body {
@@ -1604,9 +1563,6 @@ input[type="checkbox"] {
   .owner-row {
     flex-direction: column;
     align-items: flex-start;
-  }
-  .persona-grid {
-    grid-template-columns: 1fr;
   }
   .detail-list > div {
     flex-direction: column;

@@ -378,7 +378,7 @@ class ListingLifecycleIT {
     private List<UUID> itemIds(Map<String, Object> page) {
         return ((List<?>) page.get("items")).stream().map(item -> (UUID) ((Map<?, ?>) item).get("id")).toList();
     }
-    @Test void browserSecurityPrivacyStrictJsonAndSandboxReplay() throws Exception {
+    @Test void browserSecurityPrivacyStrictJsonAndRealmReplay() throws Exception {
         UUID owner = owner(0, false);
         String cookie = session(0, owner, "production:primary");
         var csrf = json.readTree(send(0, "GET", "/api/v1/auth/csrf", cookie, null, null).body()).get("token").asString();
@@ -394,7 +394,7 @@ class ListingLifecycleIT {
         var denied = send(0, "POST", "/api/v1/listings/" + id + "/publish", cookie, csrf, "{\"version\":0}");
         assertThat(denied.statusCode()).isEqualTo(403);
         assertThat(denied.body()).contains("separately verified +91").doesNotContain("private_address", "SessionPrincipal");
-        String replay = session(0, owner, "development:sandbox");
+        String replay = session(0, owner, "development:primary");
         assertThat(send(0, "GET", "/api/v1/listings/mine", replay, null, null).statusCode()).isEqualTo(401);
         assertThat(send(1, "GET", "/api/v1/listings/" + id, null, null, null).statusCode()).isEqualTo(404);
         assertThat(send(0, "GET", "/api/v1/listings/search?city=Mumbai", cookie, null, null).headers().firstValue("Cache-Control")).contains("no-store");
@@ -628,7 +628,7 @@ class ListingLifecycleIT {
         S session = repository.createSession();
         session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(new SessionPrincipal(owner, realm, Instant.now()), null, List.of())));
         repository.save(session);
-        return (target == 0 ? "__Host-OPENNEST_SESSION=" : "OPENNEST_SANDBOX_SESSION=") + Base64.getEncoder().encodeToString(session.getId().getBytes(StandardCharsets.UTF_8));
+        return (target == 0 ? "__Host-OPENNEST_SESSION=" : "OPENNEST_SESSION=") + Base64.getEncoder().encodeToString(session.getId().getBytes(StandardCharsets.UTF_8));
     }
     private HttpResponse<String> send(int target, String method, String path, String cookie, String csrf, String body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + apps.get(target).getEnvironment().getProperty("local.server.port") + path)).timeout(Duration.ofSeconds(30));
@@ -639,20 +639,22 @@ class ListingLifecycleIT {
     private Map<String, String> settings(int target) {
         var result = new LinkedHashMap<String, String>();
         result.putAll(Map.of("server.port", "0", "server.address", "127.0.0.1", "OPENNEST_ENVIRONMENT", target == 0 ? "PRODUCTION" : "DEVELOPMENT",
-                "OPENNEST_DATA_MODE", target == 0 ? "PRIMARY" : "SANDBOX", "OPENNEST_TELEGRAM_AUTH_ENABLED", target == 0 ? "true" : "false", "OPENNEST_BACKEND_ORIGIN", "https://api.opennest.example.invalid",
+                "OPENNEST_TELEGRAM_AUTH_ENABLED", target == 0 ? "true" : "false", "OPENNEST_BACKEND_ORIGIN", "https://api.opennest.example.invalid",
                 "OPENNEST_FRONTEND_ORIGIN", "https://opennest.example.invalid"));
         result.put("TELEGRAM_BOT_USERNAME", "OpenNestFixtureBot");
         result.put("TELEGRAM_BOT_TOKEN", "1234567:AAAAAAAAAAAAAAAAAAAAAAAAAA");
         result.put("TELEGRAM_OTP_HMAC_KEY", "fabricated-listing-hmac-secret-at-least-32");
         result.put("TELEGRAM_WEBHOOK_SECRET", "fabricated-listing-hook-secret-at-least-32");
-        for (int i = 0; i < 2; i++) {
-            String prefix = i == 0 ? "" : "SANDBOX_";
-            result.put(prefix + "DB_HOST", databases.get(i).getHost()); result.put(prefix + "DB_PORT", databases.get(i).getMappedPort(5432).toString());
-            result.put(prefix + "DB_NAME", databases.get(i).getDatabaseName()); result.put(prefix + "DB_USER", databases.get(i).getUsername());
-            result.put(prefix + "DB_PASSWORD", i == target ? databases.get(i).getPassword() : "");
-            result.put(prefix + "REDIS_HOST", redis.get(i).getHost()); result.put(prefix + "REDIS_PORT", redis.get(i).getMappedPort(6379).toString());
-            result.put(prefix + "REDIS_PASSWORD", i == target ? "fabricated-listing-cache-" + i : "");
-        }
+        var database = databases.get(target);
+        var cache = redis.get(target);
+        result.put("DB_HOST", database.getHost());
+        result.put("DB_PORT", database.getMappedPort(5432).toString());
+        result.put("DB_NAME", database.getDatabaseName());
+        result.put("DB_USER", database.getUsername());
+        result.put("DB_PASSWORD", database.getPassword());
+        result.put("REDIS_HOST", cache.getHost());
+        result.put("REDIS_PORT", cache.getMappedPort(6379).toString());
+        result.put("REDIS_PASSWORD", "fabricated-listing-cache-" + target);
         return result;
     }
     @TestConfiguration(proxyBeanMethods = false)

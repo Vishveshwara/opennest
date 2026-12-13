@@ -67,15 +67,15 @@ Unknown JSON fields, duplicate keys, trailing JSON values, invalid numeric types
 
 Set `OPENNEST_STORAGE_ENABLED=true` only after configuring private buckets and credentials. The flag accepts only canonical `true` or `false`. Disabled storage has no production filesystem or fake-storage fallback; upload operations return 503. Existing validated image metadata can be read without a URL while storage is disabled.
 
-| Setting | Primary | Sandbox |
-| --- | --- | --- |
-| Account | `R2_ACCOUNT_ID` | `SANDBOX_R2_ACCOUNT_ID` |
-| Access key | `R2_ACCESS_KEY_ID` | `SANDBOX_R2_ACCESS_KEY_ID` |
-| Secret | `R2_SECRET_KEY` | `SANDBOX_R2_SECRET_KEY` |
-| Private staging bucket | `R2_STAGING_BUCKET` | `SANDBOX_R2_STAGING_BUCKET` |
-| Private final bucket | `R2_FINAL_BUCKET` | `SANDBOX_R2_FINAL_BUCKET` |
+| Setting | Environment variable |
+| --- | --- |
+| Account | `R2_ACCOUNT_ID` |
+| Access key | `R2_ACCESS_KEY_ID` |
+| Secret | `R2_SECRET_KEY` |
+| Private staging bucket | `R2_STAGING_BUCKET` |
+| Private final bucket | `R2_FINAL_BUCKET` |
 
-Bucket names must be disjoint across deployments, including crossed staging/final names. Primary and sandbox credentials must differ when both are supplied. Production rejects sandbox storage credentials even when storage is disabled. Clients use the fixed HTTPS R2 S3 endpoint derived from the selected account; no user-supplied endpoint or object key is accepted.
+Use distinct private staging and final buckets and separate credentials for each deployment. Production rejects sandbox storage credentials even when storage is disabled. Clients use the fixed HTTPS R2 S3 endpoint derived from the selected account; no user-supplied endpoint or object key is accepted.
 
 The browser performs the PUT directly with a nine-minute transport timeout inside the ten-minute reservation lifetime. Apply the returned signed headers; the browser supplies Content-Length from the exact upload body. Configure bucket CORS for the exact frontend origin, PUT/GET/HEAD as needed, Content-Type and If-None-Match, and ETag exposure. CORS, scoped bucket credentials, and bucket lifecycle rules still require provider configuration and a live smoke test before exposure.
 

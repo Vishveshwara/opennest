@@ -6,12 +6,10 @@ import { ListingPhotos } from "./listing-photos";
 
 export function ListingCard({
   listing,
-  basePath,
 }: {
   listing: Listing;
-  basePath: string;
 }) {
-  const href = `${basePath}/listings/${listing.id}`;
+  const href = `/listings/${listing.id}`;
   return (
     <>
       <div className="listing-cover">

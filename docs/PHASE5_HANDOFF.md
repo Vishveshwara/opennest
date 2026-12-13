@@ -14,20 +14,6 @@ npm run dev
 
 The defaults are PRIMARY, frontend http://localhost:3000 and backend http://localhost:8080. Override OPENNEST_API_ORIGIN and OPENNEST_SITE_ORIGIN through the process environment or a private frontend/.env.local. They are fixed server configuration, not request inputs. Before releasing a revision, set OPENNEST_SOURCE_REVISION to its published 40-character Git commit so the footer links to corresponding source and its license. Local uncommitted work defaults to the repository link; that is not release evidence.
 
-Run a dedicated sandbox backend on port 8081 with its separate stores and explicit persona configuration. In a second frontend process:
-
-```powershell
-$env:OPENNEST_DEV_LAN_ORIGINS = ''
-$env:OPENNEST_UI_MODE = 'SANDBOX'
-$env:OPENNEST_API_ORIGIN = 'http://localhost:8081'
-$env:OPENNEST_SITE_ORIGIN = 'http://localhost:3001'
-npm run dev -- --port 3001
-```
-
-Open http://localhost:3001/recruiter-sandbox. PRIMARY returns 404 for that path. The sandbox is unlisted, contains fabricated multi-city data and offers personas through /recruiter-sandbox/personas. Callable contacts stay disabled; normal ownership/publication rules remain. Resets invalidate sessions and require persona selection again. Reset and telemetry remain operator CLI operations.
-
-The shared dev command cannot run two Next.js dev servers against the same .next directory simultaneously. For concurrent local PRIMARY/SANDBOX verification, run npm run build once, then npm run start on ports 3000 and 3001 with their separate process environments. Do not build while those servers are serving that output.
-
 ## Test from another device on the local network
 
 Local development normally uses http://localhost:3000 and direct requests to http://localhost:8080. On another device, localhost refers to that device, so the unconfigured network URL cannot use this API address. The original Account label indicated an unfinished session probe rather than an authenticated account; it now reads Checking sign-in until that probe completes.
@@ -38,7 +24,7 @@ For explicit DEVELOPMENT/PRIMARY LAN access, add this setting to both the privat
 OPENNEST_DEV_LAN_ORIGINS=http://192.168.1.9:3000
 ```
 
-Use the development-only frontend environment file so production builds do not inherit the LAN opt-in. Restart the backend and npm run dev after changing these settings. Keep the backend and frontend primary origins configured for localhost. The browser sends /api/v1/... requests to the frontend address it opened; Next rewrites them to the fixed loopback backend. Localhost continues to work. Next development assets allow only the configured extra hosts, and backend CORS accepts only its existing origin plus the explicit LAN origins. Production and sandbox reject this opt-in. Host-only HttpOnly/Lax cookies, original Origin, CSRF checks, realm isolation and no-store stay enforced. Server reads still use the configured API origin. No image bytes pass through this proxy; R2 uploads remain direct.
+Use the development-only frontend environment file so production builds do not inherit the LAN opt-in. Restart the backend and npm run dev after changing these settings. Keep the backend and frontend primary origins configured for localhost. The browser sends /api/v1/... requests to the frontend address it opened; Next rewrites them to the fixed loopback backend. Localhost continues to work. Next development assets allow only the configured extra hosts, and backend CORS accepts only its existing origin plus the explicit LAN origins. Production rejects this opt-in. Host-only HttpOnly/Lax cookies, original Origin, CSRF checks, realm isolation and no-store stay enforced. Server reads still use the configured API origin. No image bytes pass through this proxy; R2 uploads remain direct.
 
 The list accepts at most eight exact HTTP origins with RFC1918 IPv4 addresses, separated by commas. Paths, wildcards, public IPs and remote backend targets are rejected. Update the setting if the computer's LAN address changes. R2 bucket CORS must separately include the LAN frontend origin before direct photo uploads can work from that address.
 
@@ -112,15 +98,15 @@ From the repository root, run the browser harness against fresh real PostGIS/Red
 .\backend\mvnw.cmd --batch-mode --no-transfer-progress --settings docs/verification/backend-dependencies/settings.xml --global-settings docs/verification/backend-dependencies/settings.xml --file backend/pom.xml '-Pisolation-integration' '-Dtest=OpenNestApplicationTests' '-Dit.test=FrontendBrowserHarness' verify
 ```
 
-The explicitly selected test-scope harness starts two applications and store pairs, an in-memory controlled Telegram bot and a loopback object fixture. It drives fabricated private contacts through the actual secret-protected webhook. Browser PUTs use test presigned URLs and real content validation. The control server uses a random secret, loopback binding and an invalid test-only phone range. It is not a packaged API login route. Playwright traces, video and screenshots are off; automatic page snapshots are suppressed where supported. Error diagnostics may still contain fabricated test-page content. Never point this suite at a real bot or shared database.
+The explicitly selected test-scope harness starts one backend and an isolated store pair, with an in-memory controlled Telegram bot and a loopback object fixture. It drives fabricated private contacts through the actual secret-protected webhook. Browser PUTs use test presigned URLs and real content validation. The control server uses a random secret, loopback binding and an invalid test-only phone range. It is not a packaged API login route. Playwright traces, video and screenshots are off; automatic page snapshots are suppressed where supported. Error diagnostics may still contain fabricated test-page content. Never point this suite at a real bot or shared database.
 
 Browser map requests are intercepted with a controlled empty MapTiler-compatible style. With WebGL2 available, the suite now requires Location map ready and a same-origin hashed MapLibre worker response with HTTP 200 and a JavaScript content type; worker-load console errors fail the check. Without WebGL2 it checks the supported fallback. Listing links remain usable in either case. This does not verify live MapTiler tiles, attribution or usage. Automated accessibility checks cover the public search in both themes, plus keyboard skip navigation and mobile layout.
 
-The test control server also invokes the existing authorized sandbox reset service. The browser then observes 401, clears its persona state and offers selection again. This test-only control is absent from application artifacts; no visitor reset endpoint was added.
-
-The harness calls npm run test:e2e with its generated API/control configuration and starts production frontend servers on ports 3000/3001 by default. Those ports must be free. To preserve running local frontend output, build with OPENNEST_VERIFY_BUILD=true, then run the harness with the same environment and -Dopennest.frontend.primary-port=3100 -Dopennest.frontend.sandbox-port=3101. This uses .next-verification instead of .next; verification ports must also be free. Ordinary backend discovery excludes the harness by name; the frontend workflow selects it explicitly. Run the existing complete backend gate separately after backend changes.
+The harness calls npm run test:e2e with its generated API/control configuration and starts one production frontend on port 3000 by default. That port must be free. To preserve running local frontend output, build with OPENNEST_VERIFY_BUILD=true, then run the harness with the same environment and -Dopennest.frontend.primary-port=3100. This uses .next-verification instead of .next; the verification port must also be free. Ordinary backend discovery excludes the harness by name; the frontend workflow selects it explicitly. Run the existing complete backend gate separately after backend changes.
 
 ## Evidence and remaining gates
+
+Earlier verification entries include recruiter scenarios that were removed with the recruiter flow. Shared public search checks now use fixtures in the isolated browser test database.
 
 The 14 November 2026 LAN follow-up reproduced the unfinished Account label and localhost API target at http://192.168.1.9:3000. The fix uses an explicit development-only LAN origin and same-origin /api/v1/... forwarding to the fixed loopback API. Both live local URLs passed npm run check:lan with fresh browser contexts: Sign in became visible, CSRF issuance returned 200, missing CSRF returned 403, invalid phone input with valid CSRF returned 400, logout returned 204, cookies were host-only/HttpOnly/Lax, responses stayed no-store, and no cross-origin API calls or uncaught page errors were observed. No real contact was submitted and no live Telegram OTP completion was performed by this check. The maintainer should start a fresh original-browser Telegram challenge on the LAN URL.
 

@@ -1,6 +1,6 @@
 # OpenNest listing search plan
 
-Status: backend search is implemented in Phase 3; verification is recorded in [LISTINGS_HANDOFF.md](LISTINGS_HANDOFF.md). Phase 5 adds browser controls; setup and verification are recorded in PHASE5_HANDOFF.md. Pagination, sorting, and filters are implemented together, with the same search semantics in the public portal and recruiter sandbox on their separate backends. Sandbox responses will bypass shared/public caches.
+Status: backend search is implemented in Phase 3; verification is recorded in [LISTINGS_HANDOFF.md](LISTINGS_HANDOFF.md). Phase 5 adds browser controls; setup and verification are recorded in PHASE5_HANDOFF.md. Pagination, sorting, and filters are implemented together.
 
 ## Request and filters
 
@@ -55,11 +55,11 @@ Offset pagination is the initial design because numbered pages and exact totals 
 - Keep all filters, sort, page, and size in URL query parameters for shareable links and browser Back/Forward. Initial view is nationwide, page 0, size 20, NEWEST.
 - Changing any filter, sort, or size resets page to 0. Clear filters also clears geo inputs and resets page/sort/size to their defaults.
 - Provide separate controls for rental mode, bedrooms/BHK, and available rooms. Hide bedrooms for PG_HOSTEL and room/gender/sharing filters for ENTIRE_FLAT; clear incompatible parameters when switching category/mode. Label sharing in occupants per room and bedrooms as the containing flat's layout.
-- Show PG prices as "INR <amount> / person / month", entire flats as "INR <amount> / property / month", and flat rooms as "INR <amount> / room / month" on cards, details, forms, and the recruiter demo. Display the basis next to rent filters/sort controls; changing price does not change inventory or imply a bed count.
+- Show PG prices as "INR <amount> / person / month", entire flats as "INR <amount> / property / month", and flat rooms as "INR <amount> / room / month" on cards, details, and forms. Display the basis next to rent filters/sort controls; changing price does not change inventory or imply a bed count.
 - Provide accessible Previous/Next controls, numbered pages, matching count, and page-size selection. Display page numbers as one-based while translating to the zero-based API. Enable nearest sorting only with a valid geo query.
 - Keep exact totals even when they exceed the offset cap; only offer pages whose offset is <= 10000. At the browsing limit, disable further navigation and prompt for narrower filters even if hasNext indicates more matches.
 - Show loading, empty, error, and out-of-range page states. Offer return to the first page when changes leave the requested page beyond the result set. Cancel or ignore stale responses after a query change.
-- Every listing response and Phase 5 listing fetch uses no-store, including anonymous production search/detail. Do not place listing data or signed image URLs into shared Next.js caches. Writes are observed through fresh reads, with no shared cache invalidation required under this policy. A future explicitly approved API/cache-policy change must define eligible anonymous production responses, complete deployment/query keys, signed-image URL handling, and tested invalidation for listing/status/inventory/review writes before caching is enabled. Sandbox and authenticated responses remain no-store.
+- Every listing response and Phase 5 listing fetch uses no-store, including anonymous production search/detail. Do not place listing data or signed image URLs into shared Next.js caches. Writes are observed through fresh reads, with no shared cache invalidation required under this policy. A future explicitly approved API/cache-policy change must define eligible anonymous production responses, complete deployment/query keys, signed-image URL handling, and tested invalidation for listing/status/inventory/review writes before caching is enabled. Authenticated responses remain no-store.
 
 ## Examples
 

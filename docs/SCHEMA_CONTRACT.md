@@ -12,12 +12,12 @@
 
 The V1 schema, V2 indexes, and Hibernate mappings were verified on isolated PostgreSQL 17/PostGIS 3.5. V3 adds media metadata, V4 contact provenance, V5 login receipts, V6 the Telegram sender index, and V7 sandbox reset metadata. V8–V10 update image constraints. V11 adds listing deletion, bringing the totals to eleven application tables and 97 columns. The six ORM mappings still cover 76 columns. See [migration execution](BACKEND_MIGRATIONS.md) and [persistence evidence](BACKEND_PERSISTENCE.md).
 
-The [listing model](LISTING_MODEL.md), [search contract](LISTING_SEARCH.md), and [authentication decisions](AUTHENTICATION.md) remain authoritative for feature behavior. Production and sandbox use identical migrations in separate databases. No row-level sandbox flag or request-selected database is introduced.
+The [listing model](LISTING_MODEL.md), [search contract](LISTING_SEARCH.md), and [authentication decisions](AUTHENTICATION.md) remain authoritative for feature behavior. Production and development use identical migrations against their configured databases. The application determines its database at startup.
 
 ## Storage conventions
 
 - Eleven application tables live in public. V1 creates users, auth_identities, properties, property_images, contact_reveals, and owner_reviews. Later migrations add contact_verifications, telegram_login_receipts, sandbox_state, listing_records, and listing_object_deletions. Flyway history and PostGIS objects are additional infrastructure.
-- Domain tables normally use an `id uuid PRIMARY KEY` with no default. `sandbox_state` uses a singleton smallint key, and `listing_object_deletions` uses the composite key `(bucket, object_key)`. The application supplies random UUIDs before insertion. Fixture IDs may be deterministic in isolated sandbox and test databases.
+- Domain tables normally use an `id uuid PRIMARY KEY` with no default. `sandbox_state` uses a singleton smallint key, and `listing_object_deletions` uses the composite key `(bucket, object_key)`. The application supplies random UUIDs before insertion. Fixture IDs may be deterministic in isolated test databases.
 - In the tables below, **required** means `NOT NULL`; **nullable** means SQL NULL is allowed. **None** means no explicit default. Nullable fields omitted on insert become NULL. Generated columns have no separate default and cannot accept a caller's value.
 - Enum-like values use `text` plus named `CHECK` constraints, mapped as strings later. Do not introduce PostgreSQL enum types or ordinal persistence. Every required enum also has `NOT NULL`.
 - Required free text has `CHECK (length(btrim(column)) > 0)`. Nullable text, when present, has the same nonblank check. This rejects empty/ASCII-space-only values; Unicode whitespace handling and future content/length limits belong to request validation. Technical keys are opaque, case-sensitive, and never silently trimmed or case-folded.
@@ -162,7 +162,7 @@ Landmarks are optional enrichment: an empty array is valid and an outage must no
 | `created_at` | `timestamptz` | required | `statement_timestamp()` | Ledger insertion instant |
 
 - `uq_contact_reveals_daily_pair` is UNIQUE(tenant_id, property_id, revealed_date). `ck_contact_reveals_not_self` requires tenant_id <> owner_id.
-- The stored date expression is `(created_at AT TIME ZONE 'Asia/Kolkata')::date`. It never depends on the session/server timezone or a client-supplied date. Historical sandbox fixtures set created_at, not the generated date.
+- The stored date expression is `(created_at AT TIME ZONE 'Asia/Kolkata')::date`. It never depends on the session/server timezone or a client-supplied date.
 - Phase 4 serializes reveal writers on the seeking user's row. After acquiring that lock, capture one server `clock_timestamp()` instant, derive its Kolkata day for existing-pair/quota lookup, and use that same instant as created_at on insertion. Do not use the transaction-start timestamp after waiting on a lock across midnight. If midnight passes after capture, retain the captured instant consistently for this operation. The default covers inserts without an explicit timestamp; clients never supply either field.
 - Ten distinct listings/day is a transactional count rule, not enforced by uniqueness alone. Existing-pair retries consume no additional slot. The database is authoritative; Redis loss does not reset quota. Never store a phone snapshot or contact response in this ledger.
 
@@ -241,7 +241,7 @@ Do not promise these indexes satisfy every filter/sort combination. Phase 3 reco
 | Reveals | Unique daily pair; generated Kolkata day; owner FK; no self-reveal | Ten/day under user-row lock, retry behavior, contact authorization, no phone logging/caching |
 | Reviews/reports | Unique pair, rating/tag/report shape, owner FK, no self-review | Historical reveal; create-only ordinary reviews; preserved conversion identity/text; idempotent reports |
 | Aggregates | Nonnegative consistent count/rating shape | All writers serialize on owner; recompute from reviews atomically; no client aggregate writes |
-| Privacy/isolation | Separate databases share this schema; no sandbox flags | Separate credentials/stores/sessions/caches; authorized DTOs; sandbox contact actions disabled |
+| Privacy/isolation | Separate databases share this schema | Separate credentials/stores/sessions/caches; authorized DTOs |
 | Lifecycle | RESTRICT FKs protect identities and history | V11 allows explicit owner listing deletion. Ratings and reports never hide a listing automatically. |
 
 No triggers, cross-table CHECK functions, runtime database roles, or cross-module Java contracts are added in Phase 1.4. Trusted database writes can bypass service-only rules; transaction tests and restricted deployment privileges remain necessary.
@@ -282,7 +282,7 @@ V10 implements the subsequent maintainer request to remove the 4 MB converted-ou
 ### V11 permanent listing deletion
 
 - `listing_records` stores the listing UUID primary key and required owner UUID. V11 backfills all existing pairs and registers new pairs through a BEFORE INSERT trigger on properties. The restrictive FKs keep property ownership stable and preserve identity, image reservation, reveal, and review history when the listing payload is removed. The owner index supports rolling upload quota lookup.
-- `listing_object_deletions` stores a bucket selector, private object key, and next attempt timestamp, all required. The primary key is (bucket, object_key). The due index covers (next_attempt_at, bucket, object_key). Deletion commits this queue alongside property removal and image detachment. Successful R2 deletion removes the queue row. Jobs survive sandbox resets and refer to exact keys so a reset cannot send new uploads to the old job.
+- `listing_object_deletions` stores a bucket selector, private object key, and next attempt timestamp, all required. The primary key is (bucket, object_key). The due index covers (next_attempt_at, bucket, object_key). Deletion commits this queue alongside property removal and image detachment. Successful R2 deletion removes the queue row. Jobs refer to exact object keys.
 - V11 changes no prior migration checksums or ORM entity mappings. It runs in one transaction. The populated upgrade test verifies preservation of listing ownership, image metadata, contact reveals, and reviews. The service and rollback sequence are in [the listings handoff](LISTINGS_HANDOFF.md).
 
 ## Phase 3A V4 contact receipt
@@ -317,7 +317,7 @@ Telegram account identity uses fixed issuer https://telegram.org and validated s
 
 V7 adds sandbox_state through Flyway. It has id smallint primary key constrained to 1, seed_version integer >0, generation bigint >0, reset_interval bigint >=0, and reset_at timestamptz. All five columns are required and have no defaults. The migration inserts no rows in either database. V7 brought the schema to nine application tables and 92 columns, with six entity mappings covering 76 columns.
 
-Sandbox tooling alone initializes metadata alongside fabricated fixtures. Reset takes the exclusive advisory lock, deletes child rows before parent rows, reseeds, and increments generation in one transaction. Scheduled interval values use Kolkata six-hour boundaries. Normal sandbox transactions take the shared advisory lock. Snapshot reads also lock the metadata row, rejecting pre-reset repeatable-read snapshots rather than accepting an old generation.
+Recruiter removal retired seeding, resets and application access to this table. V7 and its checksum remain in the migration chain.
 
 Phase 4 account locks use FOR NO KEY UPDATE for reveals and review writers. This preserves writer serialization while allowing foreign-key KEY SHARE checks for reciprocal interactions. The capture-after-quota-lock and historical-eligibility rules above remain authoritative.
 

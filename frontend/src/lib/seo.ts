@@ -37,14 +37,13 @@ const rentBasisUnit: Record<Listing["rentBasis"], string> = {
 export function listingJsonLd(
   listing: Listing,
   siteOrigin: string,
-  basePath = "",
 ): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": listing.category === "PG_HOSTEL" ? "Hostel" : "Apartment",
     name: listing.title,
     description: listing.description,
-    url: new URL(`${basePath}/listings/${listing.id}`, siteOrigin).toString(),
+    url: new URL(`/listings/${listing.id}`, siteOrigin).toString(),
     address: {
       "@type": "PostalAddress",
       addressLocality: listing.locality,
@@ -73,16 +72,8 @@ export function listingJsonLd(
 }
 
 export function buildRobots(
-  config: Pick<AppConfig, "mode" | "siteOrigin">,
+  config: Pick<AppConfig, "siteOrigin">,
 ): MetadataRoute.Robots {
-  if (config.mode === "SANDBOX") {
-    return {
-      rules: {
-        userAgent: "*",
-        disallow: "/",
-      },
-    };
-  }
   return {
     rules: {
       userAgent: "*",
@@ -91,7 +82,6 @@ export function buildRobots(
         "/login",
         "/account",
         "/my-listings",
-        "/recruiter-sandbox",
         "/api/",
       ],
     },
@@ -100,10 +90,9 @@ export function buildRobots(
 }
 
 export async function buildSitemap(
-  config: Pick<AppConfig, "mode" | "siteOrigin" | "apiOrigin">,
+  config: Pick<AppConfig, "siteOrigin" | "apiOrigin">,
   maxPages = 20,
 ): Promise<MetadataRoute.Sitemap> {
-  if (config.mode === "SANDBOX") return [];
   const entries: MetadataRoute.Sitemap = [
     {
       url: new URL("/", config.siteOrigin).toString(),

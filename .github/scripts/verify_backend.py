@@ -15,7 +15,6 @@ UNIT_SUITES = {
     "in.opennest.ModuleStructureTests",
     "in.opennest.OpenNestApplicationTests",
     "in.opennest.ProductionConfigurationTests",
-    "in.opennest.SandboxConfigurationTests",
     "in.opennest.common.internal.configuration.DeploymentEnvironmentPostProcessorTests",
     "in.opennest.common.internal.web.HttpErrorContractTests",
     "in.opennest.common.internal.web.LiveHttpErrorTests",
@@ -96,6 +95,9 @@ def verify_reports():
                         ("IsolationProbe", "IsolationTestConfiguration", "BackendIsolationIT", "HttpContractFixtures",
                          "SchemaMigrationIT", "PersistenceScenarios", "PersistenceScenarioSupport",
                          "IdentityAuthenticationIT", "ControlledOidcProvider", "ProviderConfiguration", "ListingLifecycleIT", "ControlledStorage", "TelegramContactIT", "ControlledTelegram", "TelegramListingStorageFixture", "ControlledListingStorage", "Phase4IT", "ClockJdbc", "ClockConfiguration", "FrontendBrowserHarness", "FrontendStorageFixture")), "Test fixture packaged in application")
+        require(not any(token in name for name in application_classes for token in
+                        ("in/opennest/sandbox/", "BOOT-INF/classes/sandbox/", "SandboxBoundary", "PersonaSessions")),
+                "Retired recruiter runtime or assets packaged in application")
         migrations = [name for name in application_classes if name.startswith("BOOT-INF/classes/db/migration/V")]
         require(set(migrations) == {
             "BOOT-INF/classes/db/migration/V1__create_application_schema.sql",

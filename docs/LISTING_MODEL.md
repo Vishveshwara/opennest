@@ -50,7 +50,7 @@ Full pagination and filter behavior remains in [LISTING_SEARCH.md](LISTING_SEARC
 
 ## Acceptance criteria and remaining work
 
-- Verify all three price bases and deposit labels across draft creation, search, detail, owner updates, and fabricated recruiter fixtures.
+- Verify all three price bases and deposit labels across draft creation, search, detail, and owner updates.
 - Verify owner-set capacity creation/updates, validation, unauthorized/stale writes, and consistent response/display fields. Changing capacity alone must not multiply rent, change vacancy/status, or create a bed count.
 - Reject mismatched category/mode/inventory fields at the API and database constraint layers. Assert stored mode cannot be changed through inventory updates.
 - Verify ACTIVE/FULL_OCCUPIED/PAUSED transitions for the boolean and room-count modes, quota concurrency, stale-version conflicts, and current-version no-ops.

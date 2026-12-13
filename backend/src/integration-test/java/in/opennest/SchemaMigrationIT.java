@@ -43,13 +43,13 @@ class SchemaMigrationIT {
     private final List<String[]> startupArguments = new ArrayList<>();
 
     /**
-     * Starts fresh isolated primary and sandbox stores, applies Flyway, and checks Hibernate validation.
+     * Starts fresh isolated development and production stores, applies Flyway, and checks Hibernate validation.
      */
     @BeforeAll
-    void migrateBothDeploymentTargetsThroughApplicationStartup() throws Exception {
+    void migrateBothRuntimeEnvironmentsThroughApplicationStartup() throws Exception {
         try {
-            databases.add(database("PRIMARY", "opennest_schema_test", "opennest_schema_user", "fabricated-primary-schema-secret"));
-            databases.add(database("SANDBOX", "opennest_sandbox_schema_test", "opennest_sandbox_schema_user", "fabricated-sandbox-schema-secret"));
+            databases.add(database("DEVELOPMENT", "opennest_schema_test", "opennest_schema_user", "fabricated-primary-schema-secret"));
+            databases.add(database("PRODUCTION", "opennest_production_schema_test", "opennest_production_schema_user", "fabricated-production-schema-secret"));
             assertThat(databases.get(0).host() + ":" + databases.get(0).port())
                     .isNotEqualTo(databases.get(1).host() + ":" + databases.get(1).port());
             for (var database : databases) {
@@ -60,21 +60,14 @@ class SchemaMigrationIT {
                 }
                 var application = new SpringApplication(OpenNestApplication.class);
                 var arguments = new ArrayList<String>();
-                arguments.add("--OPENNEST_ENVIRONMENT=DEVELOPMENT");
+                arguments.add("--OPENNEST_ENVIRONMENT=" + database.mode());
                 arguments.add("--server.port=0");
-                arguments.add("--OPENNEST_DATA_MODE=" + database.mode());
-                for (var target : databases) {
-                    var prefix = target.mode().equals("PRIMARY") ? "DB_" : "SANDBOX_DB_";
-                    arguments.add("--" + prefix + "HOST=" + target.host());
-                    arguments.add("--" + prefix + "PORT=" + target.port());
-                    arguments.add("--" + prefix + "NAME=" + target.name());
-                    arguments.add("--" + prefix + "USER=" + target.user());
-                    arguments.add("--" + prefix + "PASSWORD=" + target.password());
-                }
-                arguments.add("--OPENNEST_DEVELOPMENT_AUTH=false");
-                arguments.add("--OPENNEST_PERSONA_SWITCHING=false");
-                arguments.add("--OPENNEST_DEMO_RESET=false");
-                arguments.add("--OPENNEST_DEMO_TELEMETRY=false");
+                arguments.add("--DB_HOST=" + database.host());
+                arguments.add("--DB_PORT=" + database.port());
+                arguments.add("--DB_NAME=" + database.name());
+                arguments.add("--DB_USER=" + database.user());
+                arguments.add("--DB_PASSWORD=" + database.password());
+                arguments.add("--REDIS_PASSWORD=fabricated-schema-cache-secret");
                 {
                     startupArguments.add(arguments.toArray(String[]::new));
                     var context = application.run(arguments.toArray(String[]::new));

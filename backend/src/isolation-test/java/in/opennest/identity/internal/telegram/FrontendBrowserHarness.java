@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import com.sun.net.httpserver.HttpExchange;
 import in.opennest.OpenNestApplication;
 import in.opennest.listing.internal.FrontendStorageFixture;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,11 +45,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Timeout(value = 10, unit = TimeUnit.MINUTES)
 class FrontendBrowserHarness {
     private final String primaryUi = "http://localhost:" + Integer.getInteger("opennest.frontend.primary-port", 3000);
-    private final String sandboxUi = "http://localhost:" + Integer.getInteger("opennest.frontend.sandbox-port", 3001);
-    private final List<ConfigurableApplicationContext> apps = new ArrayList<>();
-    private final List<PostgreSQLContainer> databases = new ArrayList<>();
-    private final List<GenericContainer<?>> stores = new ArrayList<>();
-    private final List<String> origins = new ArrayList<>();
+    private final PostgreSQLContainer database = new PostgreSQLContainer(
+            DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
+            .withDatabaseName("opennest_frontend").withUsername("frontend").withPassword("fabricated-browser-db");
+    private final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+            .withExposedPorts(6379).withCommand("redis-server", "--requirepass", "fabricated-browser-cache");
+    private ConfigurableApplicationContext app;
+    private String apiOrigin;
     private final Map<String, Long> senders = new ConcurrentHashMap<>();
     private final AtomicLong updates = new AtomicLong(100);
     private final AtomicLong chats = new AtomicLong(6_000_000_000L);
@@ -58,38 +60,24 @@ class FrontendBrowserHarness {
     private final String controlSecret = UUID.randomUUID().toString();
 
     @BeforeAll void start() throws Exception {
-        for (int index = 0; index < 2; index++) {
-            var database = new PostgreSQLContainer(DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
-                    .withDatabaseName("opennest_frontend_" + index).withUsername("frontend_" + index).withPassword("fabricated-browser-db-" + index);
-            databases.add(database); database.start();
-            var redis = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine")).withExposedPorts(6379)
-                    .withCommand("redis-server", "--requirepass", "fabricated-browser-cache-" + index);
-            stores.add(redis); redis.start();
-            try (var socket = new ServerSocket(0)) { origins.add("http://localhost:" + socket.getLocalPort()); }
+        database.start();
+        redis.start();
+        try (var socket = new ServerSocket(0)) {
+            apiOrigin = "http://localhost:" + socket.getLocalPort();
         }
-        for (int index = 0; index < 2; index++) {
-            var settings = settings(index);
-            apps.add(new SpringApplication(OpenNestApplication.class, BotConfiguration.class, FrontendStorageFixture.class).run(settings.entrySet().stream()
-                    .map(entry -> "--" + entry.getKey() + "=" + entry.getValue()).toArray(String[]::new)));
-        }
-        apps.getFirst().getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/telegram", this::telegram);
-        apps.getFirst().getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/reset", exchange -> {
-            try (exchange) {
-                String supplied = exchange.getRequestHeaders().getFirst("X-Control-Secret");
-                if (!exchange.getRequestMethod().equals("POST") || supplied == null
-                        || !MessageDigest.isEqual(controlSecret.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8))) {
-                    reply(exchange, 403, Map.of("status", "DENIED")); return;
-                }
-                org.springframework.test.util.ReflectionTestUtils.invokeMethod(apps.get(1).getBean("sandboxOperations"), "reset", true);
-                reply(exchange, 200, Map.of("status", "RESET"));
-            }
-        });
+        app = new SpringApplication(OpenNestApplication.class, BotConfiguration.class, FrontendStorageFixture.class)
+                .run(settings().entrySet().stream().map(entry -> "--" + entry.getKey() + "=" + entry.getValue()).toArray(String[]::new));
+        seedPublicSearch();
+        app.getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/telegram", this::telegram);
     }
 
     @AfterAll void close() {
-        apps.reversed().forEach(ConfigurableApplicationContext::close);
-        stores.reversed().forEach(GenericContainer::close);
-        databases.reversed().forEach(PostgreSQLContainer::close);
+        try {
+            if (app != null) app.close();
+        } finally {
+            try { redis.close(); }
+            finally { database.close(); }
+        }
     }
 
     @Test void runBrowserAcceptanceAgainstRealIsolatedStores() throws Exception {
@@ -99,10 +87,9 @@ class FrontendBrowserHarness {
         var command = windows ? List.of("cmd.exe", "/d", "/c", "npm", "run", "test:e2e", "--", "--project=chromium")
                 : List.of("npm", "run", "test:e2e", "--", "--project=chromium");
         var builder = new ProcessBuilder(command).directory(frontend.toFile()).redirectErrorStream(true);
-        builder.environment().putAll(Map.of("OPENNEST_E2E_REAL", "1", "E2E_PRIMARY_API", origins.getFirst(),
-                "E2E_SANDBOX_API", origins.get(1), "E2E_CONTROL_ORIGIN", apps.getFirst().getBean(FrontendStorageFixture.BrowserStorage.class).origin(),
-                "E2E_CONTROL_SECRET", controlSecret));
-        builder.environment().putAll(Map.of("E2E_PRIMARY_UI", primaryUi, "E2E_SANDBOX_UI", sandboxUi));
+        builder.environment().putAll(Map.of("OPENNEST_E2E_REAL", "1", "E2E_PRIMARY_API", apiOrigin,
+                "E2E_CONTROL_ORIGIN", app.getBean(FrontendStorageFixture.BrowserStorage.class).origin(),
+                "E2E_CONTROL_SECRET", controlSecret, "E2E_PRIMARY_UI", primaryUi));
         Process process = builder.start();
         var output = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
         try {
@@ -135,7 +122,7 @@ class FrontendBrowserHarness {
                 webhook(event(chat, Map.of("text", "/start " + token)));
                 Thread.sleep(1050);
                 webhook(event(chat, Map.of("contact", Map.of("user_id", chat, "phone_number", number, "first_name", "Fabricated"))));
-                String code = apps.getFirst().getBean(ControlledTelegram.class).codes.remove(chat);
+                String code = app.getBean(ControlledTelegram.class).codes.remove(chat);
                 if (code == null) { reply(exchange, 409, Map.of("status", "NOT_READY")); return; }
                 reply(exchange, 200, Map.of("code", code));
             } catch (InterruptedException interrupted) {
@@ -145,9 +132,9 @@ class FrontendBrowserHarness {
     }
 
     private void webhook(JsonNode update) throws Exception {
-        var response = http.send(HttpRequest.newBuilder(URI.create(origins.getFirst() + "/api/v1/webhooks/telegram"))
+        var response = http.send(HttpRequest.newBuilder(URI.create(apiOrigin + "/api/v1/webhooks/telegram"))
                 .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
-                .header("X-Telegram-Bot-Api-Secret-Token", apps.getFirst().getBean(TelegramSettings.class).webhookSecret())
+                .header("X-Telegram-Bot-Api-Secret-Token", app.getBean(TelegramSettings.class).webhookSecret())
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(update))).build(), HttpResponse.BodyHandlers.discarding());
         if (response.statusCode() != 204) throw new IllegalStateException("Controlled browser webhook failed");
     }
@@ -167,29 +154,53 @@ class FrontendBrowserHarness {
         exchange.getResponseBody().write(bytes);
     }
 
-    private Map<String, String> settings(int target) {
+    private void seedPublicSearch() {
+        var jdbc = app.getBean(JdbcTemplate.class);
+        UUID owner = UUID.randomUUID();
+        jdbc.update("insert into users (id, full_name) values (?, 'Fabricated browser test owner')", owner);
+        jdbc.update("""
+                insert into properties (
+                    id, owner_id, title, description, category, flat_rental_mode, status, city, locality,
+                    private_address, latitude, longitude, monthly_rent, security_deposit, bedrooms,
+                    whole_flat_available, max_occupants, male_rooms_available, female_rooms_available,
+                    shared_rooms_available, max_sharing_per_room
+                )
+                select gen_random_uuid(), ?, title, 'Fabricated browser test listing', category, rental_mode, 'ACTIVE', city, 'TEST LOCALITY',
+                       'Fabricated browser test address', lat, lng, rent, 0, bedrooms,
+                       case when rental_mode = 'ENTIRE_FLAT' then true end,
+                       case when rental_mode = 'ENTIRE_FLAT' then 4 end,
+                       case when rental_mode is distinct from 'ENTIRE_FLAT' then 2 end,
+                       case when rental_mode is distinct from 'ENTIRE_FLAT' then 0 end,
+                       case when rental_mode is distinct from 'ENTIRE_FLAT' then 0 end,
+                       case when rental_mode is distinct from 'ENTIRE_FLAT' then 2 end
+                  from (values
+                    ('OpenNest test PG in Pune', 'PG_HOSTEL', null, 'PUNE', 18.52, 73.86, 6500, null),
+                    ('OpenNest test room in Pune', 'FLAT', 'ROOM', 'PUNE', 18.52, 73.86, 11000, 2),
+                    ('OpenNest test entire flat in Pune', 'FLAT', 'ENTIRE_FLAT', 'PUNE', 18.52, 73.86, 25000, 2),
+                    ('OpenNest test flat in Bengaluru', 'FLAT', 'ENTIRE_FLAT', 'BENGALURU', 12.97, 77.59, 28000, 3)
+                  ) as sample(title, category, rental_mode, city, lat, lng, rent, bedrooms)
+                """, owner);
+    }
+
+    private Map<String, String> settings() {
         var result = new LinkedHashMap<String, String>();
-        result.putAll(Map.of("server.port", URI.create(origins.get(target)).getPort() + "", "server.address", "127.0.0.1",
-                "OPENNEST_ENVIRONMENT", "DEVELOPMENT", "OPENNEST_DATA_MODE", target == 0 ? "PRIMARY" : "SANDBOX",
-                "OPENNEST_BACKEND_ORIGIN", origins.getFirst(), "OPENNEST_FRONTEND_ORIGIN", primaryUi,
-                "SANDBOX_BACKEND_ORIGIN", origins.get(1), "SANDBOX_FRONTEND_ORIGIN", sandboxUi));
-        for (int index = 0; index < 2; index++) {
-            String prefix = index == 0 ? "" : "SANDBOX_";
-            var database = databases.get(index); var redis = stores.get(index);
-            result.put(prefix + "DB_HOST", database.getHost()); result.put(prefix + "DB_PORT", database.getMappedPort(5432).toString());
-            result.put(prefix + "DB_NAME", database.getDatabaseName()); result.put(prefix + "DB_USER", database.getUsername());
-            result.put(prefix + "DB_PASSWORD", database.getPassword()); result.put(prefix + "REDIS_HOST", redis.getHost());
-            result.put(prefix + "REDIS_PORT", redis.getMappedPort(6379).toString()); result.put(prefix + "REDIS_PASSWORD", "fabricated-browser-cache-" + index);
-        }
-        result.put("OPENNEST_TELEGRAM_AUTH_ENABLED", target == 0 ? "true" : "false");
-        result.put("OPENNEST_TELEGRAM_POLLING_ENABLED", "false"); result.put("OPENNEST_STORAGE_ENABLED", "false");
-        result.put("OPENNEST_PERSONA_SWITCHING", target == 1 ? "true" : "false");
-        result.put("OPENNEST_DEMO_RESET", target == 1 ? "true" : "false"); result.put("OPENNEST_DEMO_TELEMETRY", "false");
-        if (target == 0) {
-            result.put("TELEGRAM_BOT_USERNAME", "OpenNestBrowserTestBot"); result.put("TELEGRAM_BOT_TOKEN", "1234567:AAAAAAAAAAAAAAAAAAAAAAAAAA");
-            result.put("TELEGRAM_WEBHOOK_SECRET", "fabricated-browser-webhook-secret-at-least-32");
-            result.put("TELEGRAM_OTP_HMAC_KEY", "fabricated-browser-hmac-secret-at-least-32");
-        }
+        result.putAll(Map.of("server.port", URI.create(apiOrigin).getPort() + "", "server.address", "127.0.0.1",
+                "OPENNEST_ENVIRONMENT", "DEVELOPMENT", "OPENNEST_BACKEND_ORIGIN", apiOrigin, "OPENNEST_FRONTEND_ORIGIN", primaryUi));
+        result.put("DB_HOST", database.getHost());
+        result.put("DB_PORT", database.getMappedPort(5432).toString());
+        result.put("DB_NAME", database.getDatabaseName());
+        result.put("DB_USER", database.getUsername());
+        result.put("DB_PASSWORD", database.getPassword());
+        result.put("REDIS_HOST", redis.getHost());
+        result.put("REDIS_PORT", redis.getMappedPort(6379).toString());
+        result.put("REDIS_PASSWORD", "fabricated-browser-cache");
+        result.put("OPENNEST_TELEGRAM_AUTH_ENABLED", "true");
+        result.put("OPENNEST_TELEGRAM_POLLING_ENABLED", "false");
+        result.put("OPENNEST_STORAGE_ENABLED", "false");
+        result.put("TELEGRAM_BOT_USERNAME", "OpenNestBrowserTestBot");
+        result.put("TELEGRAM_BOT_TOKEN", "1234567:AAAAAAAAAAAAAAAAAAAAAAAAAA");
+        result.put("TELEGRAM_WEBHOOK_SECRET", "fabricated-browser-webhook-secret-at-least-32");
+        result.put("TELEGRAM_OTP_HMAC_KEY", "fabricated-browser-hmac-secret-at-least-32");
         return result;
     }
 

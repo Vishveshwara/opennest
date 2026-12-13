@@ -63,12 +63,12 @@ class BackendIsolationIT {
     private final Map<String, Map<String, String>> deploymentSettings = new LinkedHashMap<>();
     private final PostgreSQLContainer primaryDatabase = postgres("opennest_primary_isolation", "primary_migrator",
             "fabricated-primary-isolation-database-secret");
-    private final PostgreSQLContainer sandboxDatabase = postgres("opennest_sandbox_isolation", "sandbox_migrator",
-            "fabricated-sandbox-isolation-database-secret");
+    private final PostgreSQLContainer developmentDatabase = postgres("opennest_development_isolation", "development_migrator",
+            "fabricated-development-isolation-database-secret");
     private final String primaryRedisPassword = "fabricated-primary-isolation-redis-secret";
-    private final String sandboxRedisPassword = "fabricated-sandbox-isolation-redis-secret";
+    private final String developmentRedisPassword = "fabricated-development-isolation-redis-secret";
     private final GenericContainer<?> primaryRedis = redis(primaryRedisPassword);
-    private final GenericContainer<?> sandboxRedis = redis(sandboxRedisPassword);
+    private final GenericContainer<?> developmentRedis = redis(developmentRedisPassword);
 
     @BeforeAll
     @Timeout(value = 5, unit = TimeUnit.MINUTES)
@@ -77,11 +77,11 @@ class BackendIsolationIT {
                 .as("Phase 1.8 requires a running Linux Docker engine; external-store fallbacks and skipped tests are forbidden")
                 .isTrue();
         primaryDatabase.start();
-        sandboxDatabase.start();
+        developmentDatabase.start();
         primaryRedis.start();
-        sandboxRedis.start();
-        contexts.add(start("PRIMARY", Map.of()));
-        contexts.add(start("SANDBOX", Map.of()));
+        developmentRedis.start();
+        contexts.add(start("PRODUCTION", Map.of()));
+        contexts.add(start("DEVELOPMENT", Map.of()));
         for (int target = 0; target < contexts.size(); target++) {
             assertThat(contexts.get(target).getBean(jakarta.persistence.EntityManagerFactory.class).getProperties()
                     .get("hibernate.hbm2ddl.auto")).isEqualTo("validate");
@@ -102,12 +102,12 @@ class BackendIsolationIT {
                 primaryRedis.close();
             } finally {
                 try {
-                    sandboxRedis.close();
+                    developmentRedis.close();
                 } finally {
                     try {
                         primaryDatabase.close();
                     } finally {
-                        sandboxDatabase.close();
+                        developmentDatabase.close();
                     }
                 }
             }
@@ -135,10 +135,6 @@ class BackendIsolationIT {
             assertThat(selected.getPort()).isEqualTo(redisContainer(target).getMappedPort(6379));
             assertThat(contexts.get(target).getEnvironment().getProperty("spring.datasource.username"))
                     .isEqualTo(postgresContainer(target).getUsername());
-            assertThat(contexts.get(target).getEnvironment().getProperty(target == 0 ? "SANDBOX_DB_PASSWORD" : "DB_PASSWORD"))
-                    .isEmpty();
-            assertThat(contexts.get(target).getEnvironment().getProperty(target == 0 ? "SANDBOX_REDIS_PASSWORD" : "REDIS_PASSWORD"))
-                    .isEmpty();
         }
     }
 
@@ -197,28 +193,28 @@ class BackendIsolationIT {
 
     @Test
     @Order(1)
-    void sandboxDatabaseCredentialsCannotConnectToPrimaryEvenWhenPrimaryUserIsKnown() throws Exception {
+    void developmentDatabaseCredentialsCannotConnectToProduction() throws Exception {
         try (var connection = DriverManager.getConnection(primaryDatabase.getJdbcUrl(),
                 primaryDatabase.getUsername(), primaryDatabase.getPassword())) {
             assertThat(connection.isValid(2)).isTrue();
         }
-        for (String username : List.of(sandboxDatabase.getUsername(), primaryDatabase.getUsername())) {
+        for (String username : List.of(developmentDatabase.getUsername(), primaryDatabase.getUsername())) {
             assertThatThrownBy(() -> {
-                try (var ignored = DriverManager.getConnection(primaryDatabase.getJdbcUrl(), username, sandboxDatabase.getPassword())) {
-                    throw new AssertionError("Sandbox credentials must not connect to primary");
+                try (var ignored = DriverManager.getConnection(primaryDatabase.getJdbcUrl(), username, developmentDatabase.getPassword())) {
+                    throw new AssertionError("Development credentials must not connect to production");
                 }
             }).isInstanceOfSatisfying(SQLException.class, exception -> assertThat(exception.getSQLState()).isEqualTo("28P01"));
         }
-        assertSqlState(startupFailure("PRIMARY", Map.of("DB_PASSWORD", sandboxDatabase.getPassword())), "28P01");
+        assertSqlState(startupFailure("PRODUCTION", Map.of("DB_PASSWORD", developmentDatabase.getPassword())), "28P01");
         assertThat(database(0).queryForObject("SELECT full_name FROM public.users WHERE id=?", String.class,
-                IsolationTestConfiguration.MARKER)).isEqualTo("PRIMARY");
+                IsolationTestConfiguration.MARKER)).isEqualTo("PRODUCTION");
     }
 
     @Test
     @Order(1)
-    void sandboxRedisPasswordCannotReadPrimaryAndDoesNotTriggerFallback() throws Exception {
+    void developmentRedisPasswordCannotReadProductionAndDoesNotTriggerFallback() throws Exception {
         var server = new RedisStandaloneConfiguration(primaryRedis.getHost(), primaryRedis.getMappedPort(6379));
-        server.setPassword(sandboxRedisPassword);
+        server.setPassword(developmentRedisPassword);
         var client = LettuceClientConfiguration.builder().commandTimeout(Duration.ofSeconds(2)).shutdownTimeout(Duration.ZERO).build();
         var unauthorized = new LettuceConnectionFactory(server, client);
         try {
@@ -229,36 +225,36 @@ class BackendIsolationIT {
         } finally {
             unauthorized.destroy();
         }
-        try (var context = start("PRIMARY", Map.of("REDIS_PASSWORD", sandboxRedisPassword))) {
+        try (var context = start("PRODUCTION", Map.of("REDIS_PASSWORD", developmentRedisPassword))) {
             unavailable(mvc(context), "redis");
         }
-        assertThat(redis(0).opsForValue().get(markerKey())).isEqualTo("PRIMARY");
-        assertThat(redis(1).opsForValue().get(markerKey())).isEqualTo("SANDBOX");
+        assertThat(redis(0).opsForValue().get(markerKey())).isEqualTo("PRODUCTION");
+        assertThat(redis(1).opsForValue().get(markerKey())).isEqualTo("DEVELOPMENT");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"OPENNEST_DEVELOPMENT_AUTH", "OPENNEST_PERSONA_SWITCHING", "OPENNEST_DEMO_RESET", "OPENNEST_DEMO_TELEMETRY"})
     @Order(1)
     void productionRejectsEveryDevelopmentOrDemoFlag(String flag) {
-        assertThat(startupFailure("PRIMARY", Map.of(flag, "true"))).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Production forbids");
+        assertThat(startupFailure("PRODUCTION", Map.of(flag, "true"))).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(flag.equals("OPENNEST_DEVELOPMENT_AUTH") ? "Production forbids" : "OpenNest forbids retired demo operations");
     }
 
     @Test
     @Order(1)
     void productionRejectsSandboxModeAndSandboxSecrets() {
-        assertThat(startupFailure("PRIMARY", Map.of("OPENNEST_DATA_MODE", "SANDBOX")))
-                .hasMessage("Production requires PRIMARY data mode");
-        for (var forbidden : List.of(Map.of("SANDBOX_DB_PASSWORD", sandboxDatabase.getPassword()),
-                Map.of("SANDBOX_REDIS_PASSWORD", sandboxRedisPassword))) {
-            assertThat(startupFailure("PRIMARY", forbidden)).hasMessage("Production must not receive sandbox datastore secrets");
+        assertThat(startupFailure("PRODUCTION", Map.of("OPENNEST_DATA_MODE", "SANDBOX")))
+                .hasMessage("OpenNest requires PRIMARY data mode");
+        for (var forbidden : List.of(Map.of("SANDBOX_DB_PASSWORD", developmentDatabase.getPassword()),
+                Map.of("SANDBOX_REDIS_PASSWORD", developmentRedisPassword))) {
+            assertThat(startupFailure("PRODUCTION", forbidden)).hasMessage("Production must not receive sandbox credentials");
         }
     }
 
     @Test
     @Order(1)
     void productionRegistersNoDemoOrLoginHandlers() {
-        var arguments = deploymentSettings.get("PRIMARY").entrySet().stream()
+        var arguments = deploymentSettings.get("PRODUCTION").entrySet().stream()
                 .map(entry -> "--" + entry.getKey() + "=" + entry.getValue()).toArray(String[]::new);
         try (var unmodified = new SpringApplication(OpenNestApplication.class).run(arguments)) {
             var handlers = unmodified.getBean(RequestMappingHandlerMapping.class).getHandlerMethods().values();
@@ -298,8 +294,8 @@ class BackendIsolationIT {
     @ValueSource(strings = {"DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "REDIS_HOST", "REDIS_PASSWORD"})
     @Order(1)
     void missingRequiredProductionConfigurationFailsBeforeClients(String setting) {
-        assertThat(startupFailure("PRIMARY", Map.of(setting, ""))).isInstanceOf(IllegalStateException.class);
-        assertThat(redis(0).opsForValue().get(markerKey())).isEqualTo("PRIMARY");
+        assertThat(startupFailure("PRODUCTION", Map.of(setting, ""))).isInstanceOf(IllegalStateException.class);
+        assertThat(redis(0).opsForValue().get(markerKey())).isEqualTo("PRODUCTION");
     }
 
     @ParameterizedTest
@@ -329,7 +325,7 @@ class BackendIsolationIT {
             try {
                 sql.execute("CREATE DATABASE " + name + " WITH TEMPLATE template0 OWNER " + name);
                 try {
-                    assertSqlState(startupFailure("PRIMARY", Map.of("DB_NAME", name, "DB_USER", name,
+                    assertSqlState(startupFailure("PRODUCTION", Map.of("DB_NAME", name, "DB_USER", name,
                             "DB_PASSWORD", "fabricated-denied-migration-secret")), "42501");
                     var url = "jdbc:postgresql://" + primaryDatabase.getHost() + ":" + primaryDatabase.getMappedPort(5432) + "/" + name;
                     try (var failed = DriverManager.getConnection(url, primaryDatabase.getUsername(), primaryDatabase.getPassword());
@@ -355,14 +351,14 @@ class BackendIsolationIT {
         primaryRedis.stop();
         unavailable(mvc(0), "redis");
         mvc(0).perform(get(PREFIX + "database").with(user("fabricated-test-principal").roles("ISOLATION_TEST")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.value").value("PRIMARY"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.value").value("PRODUCTION"));
         primaryDatabase.stop();
         unavailable(mvc(0), "database");
-        assertSqlState(startupFailure("PRIMARY", Map.of()), "08001");
+        assertSqlState(startupFailure("PRODUCTION", Map.of()), "08001");
         for (String store : List.of("database", "redis")) {
             mvc(1).perform(get(PREFIX + store).header("X-Sandbox-Mode", "PRIMARY")
                             .with(user("fabricated-test-principal").roles("ISOLATION_TEST")))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.value").value("SANDBOX"));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.value").value("DEVELOPMENT"));
         }
         var id = UUID.randomUUID();
         mvc(1).perform(post(PREFIX + "write").with(user("fabricated-test-principal").roles("ISOLATION_TEST"))
@@ -383,29 +379,25 @@ class BackendIsolationIT {
 
     private Map<String, String> settings(String mode) {
         var settings = new LinkedHashMap<String, String>();
-        settings.put("OPENNEST_ENVIRONMENT", mode.equals("PRIMARY") ? "PRODUCTION" : "DEVELOPMENT");
-        settings.put("OPENNEST_DATA_MODE", mode);
+        settings.put("OPENNEST_ENVIRONMENT", mode);
         settings.put("server.port", "0");
         settings.put("server.address", "127.0.0.1");
         settings.put("spring.main.banner-mode", "off");
         for (String flag : List.of("OPENNEST_DEVELOPMENT_AUTH", "OPENNEST_PERSONA_SWITCHING", "OPENNEST_DEMO_RESET", "OPENNEST_DEMO_TELEMETRY")) {
             settings.put(flag, "false");
         }
-        for (int target = 0; target < 2; target++) {
-            var postgres = postgresContainer(target);
-            var redis = redisContainer(target);
-            var prefix = target == 0 ? "" : "SANDBOX_";
-            boolean active = mode.equals(mode(target));
-            settings.put(prefix + "DB_HOST", postgres.getHost());
-            settings.put(prefix + "DB_PORT", postgres.getMappedPort(5432).toString());
-            settings.put(prefix + "DB_NAME", postgres.getDatabaseName());
-            settings.put(prefix + "DB_USER", postgres.getUsername());
-            settings.put(prefix + "DB_PASSWORD", active ? postgres.getPassword() : "");
-            settings.put(prefix + "REDIS_HOST", redis.getHost());
-            settings.put(prefix + "REDIS_PORT", redis.getMappedPort(6379).toString());
-            settings.put(prefix + "REDIS_USER", "");
-            settings.put(prefix + "REDIS_PASSWORD", active ? (target == 0 ? primaryRedisPassword : sandboxRedisPassword) : "");
-        }
+        int target = mode.equals("PRODUCTION") ? 0 : 1;
+        var postgres = postgresContainer(target);
+        var redis = redisContainer(target);
+        settings.put("DB_HOST", postgres.getHost());
+        settings.put("DB_PORT", postgres.getMappedPort(5432).toString());
+        settings.put("DB_NAME", postgres.getDatabaseName());
+        settings.put("DB_USER", postgres.getUsername());
+        settings.put("DB_PASSWORD", postgres.getPassword());
+        settings.put("REDIS_HOST", redis.getHost());
+        settings.put("REDIS_PORT", redis.getMappedPort(6379).toString());
+        settings.put("REDIS_USER", "");
+        settings.put("REDIS_PASSWORD", target == 0 ? primaryRedisPassword : developmentRedisPassword);
         return settings;
     }
 
@@ -452,15 +444,15 @@ class BackendIsolationIT {
     }
 
     private PostgreSQLContainer postgresContainer(int target) {
-        return target == 0 ? primaryDatabase : sandboxDatabase;
+        return target == 0 ? primaryDatabase : developmentDatabase;
     }
 
     private GenericContainer<?> redisContainer(int target) {
-        return target == 0 ? primaryRedis : sandboxRedis;
+        return target == 0 ? primaryRedis : developmentRedis;
     }
 
     private String mode(int target) {
-        return target == 0 ? "PRIMARY" : "SANDBOX";
+        return target == 0 ? "PRODUCTION" : "DEVELOPMENT";
     }
 
     private String markerKey() {

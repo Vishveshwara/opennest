@@ -20,10 +20,6 @@ OpenNest is live at [https://open-nest.space/](https://open-nest.space/). You ca
 
 Start with a private draft. Set the monthly rent, occupancy limit and availability, then add photos of the required spaces. OpenNest checks the photos and requires a verified contact number before you publish. When a flat fills up or a room opens, update the vacancy on the same listing. You can also pause it while you take a break from enquiries.
 
-## Take it for a spin
-
-The local recruiter sandbox has 17 sample listings across five Indian cities. Open `/recruiter-sandbox` on the local sandbox site, try a renter persona, then switch to an owner and update a vacancy. The people and properties are fictional, so you can explore both sides of OpenNest. [Run the local demo](docs/LOCAL_DOCKER_TESTING.md#5-test-authenticated-behavior)
-
 ## Under the roof
 
 | Part | Built with | Deployment target |

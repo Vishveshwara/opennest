@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $environmentNames = @('JAVA_HOME', 'OPENNEST_ENVIRONMENT', 'OPENNEST_DATA_MODE', 'OPENNEST_TELEGRAM_AUTH_ENABLED',
-    'OPENNEST_TELEGRAM_POLLING_ENABLED', 'TELEGRAM_BOT_TOKEN', 'DB_PASSWORD', 'SANDBOX_DB_PASSWORD',
+    'OPENNEST_TELEGRAM_POLLING_ENABLED', 'TELEGRAM_BOT_TOKEN', 'DB_PASSWORD',
     'OPENNEST_LAUNCHER_FIXTURE')
 $originalEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -65,7 +65,6 @@ try {
         @{ Name = 'production environment'; Token = $token; Runtime = 'PRODUCTION'; Rejection = 'DEVELOPMENT/PRIMARY'; Versions = 0 },
         @{ Name = 'sandbox mode'; Token = $token; Mode = 'SANDBOX'; Rejection = 'DEVELOPMENT/PRIMARY'; Versions = 0 },
         @{ Name = 'primary database password absent'; Token = $token; Database = ''; Rejection = 'DB_PASSWORD'; Versions = 0 },
-        @{ Name = 'sandbox database password absent'; Token = $token; SandboxDatabase = ''; Rejection = 'DB_PASSWORD'; Versions = 0 },
         @{ Name = 'Java 24'; Token = $token; JavaVersion = 'openjdk 24.0.2'; Rejection = 'Java 25'; Versions = 1 },
         @{ Name = 'Java version command failure'; Token = $token; VersionExit = 1; Rejection = 'Java 25'; Versions = 1 },
         @{ Name = 'Docker configuration failure'; Token = $token; DockerFailureAt = 1; Rejection = 'Compose configuration'; Versions = 1; Docker = 1 },
@@ -79,9 +78,8 @@ try {
         $mode = if ($case.ContainsKey('Mode')) { $case.Mode } else { 'PRIMARY' }
         $auth = if ($case.ContainsKey('Auth')) { $case.Auth } else { 'true' }
         $database = if ($case.ContainsKey('Database')) { $case.Database } else { 'fabricated-primary-password' }
-        $sandboxDatabase = if ($case.ContainsKey('SandboxDatabase')) { $case.SandboxDatabase } else { 'fabricated-sandbox-password' }
         $settings = @("OPENNEST_ENVIRONMENT=$runtime", "OPENNEST_DATA_MODE=$mode",
-            "DB_PASSWORD=$database", "SANDBOX_DB_PASSWORD=$sandboxDatabase",
+            "DB_PASSWORD=$database",
             'OPENNEST_TELEGRAM_POLLING_ENABLED=true', 'OPENNEST_LAUNCHER_FIXTURE=fabricated-preserved-value')
         if ($null -ne $auth) { $settings += "OPENNEST_TELEGRAM_AUTH_ENABLED=$auth" }
         if ($case.ContainsKey('Token')) { $settings += 'TELEGRAM_BOT_TOKEN=' + $case.Token }

@@ -3,7 +3,6 @@ import { defineConfig, devices } from "@playwright/test";
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 
 const primaryUi = process.env.E2E_PRIMARY_UI ?? "http://localhost:3000";
-const sandboxUi = process.env.E2E_SANDBOX_UI ?? "http://localhost:3001";
 const real = process.env.OPENNEST_E2E_REAL === "1";
 if (!real)
   throw new Error(
@@ -36,21 +35,8 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 90000,
       env: {
-        OPENNEST_UI_MODE: "PRIMARY",
         OPENNEST_API_ORIGIN: process.env.E2E_PRIMARY_API ?? "",
         OPENNEST_SITE_ORIGIN: primaryUi,
-        OPENNEST_MAPTILER_KEY: "fabricated-browser-map-key",
-      },
-    },
-    {
-      command: `npm run start -- --port ${new URL(sandboxUi).port}`,
-      url: `${sandboxUi}/recruiter-sandbox`,
-      reuseExistingServer: false,
-      timeout: 90000,
-      env: {
-        OPENNEST_UI_MODE: "SANDBOX",
-        OPENNEST_API_ORIGIN: process.env.E2E_SANDBOX_API ?? "",
-        OPENNEST_SITE_ORIGIN: sandboxUi,
         OPENNEST_MAPTILER_KEY: "fabricated-browser-map-key",
       },
     },

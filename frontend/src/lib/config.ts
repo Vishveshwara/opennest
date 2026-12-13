@@ -16,16 +16,13 @@ const origin = z
   });
 
 export function getConfig() {
-  const mode = z
-    .enum(["PRIMARY", "SANDBOX"])
-    .parse(process.env.OPENNEST_UI_MODE ?? "PRIMARY");
+  if ((process.env.OPENNEST_UI_MODE ?? "PRIMARY") !== "PRIMARY")
+    throw new Error("OpenNest requires PRIMARY UI configuration.");
   const apiOrigin = origin.parse(
-    process.env.OPENNEST_API_ORIGIN ??
-      (mode === "PRIMARY" ? "http://localhost:8080" : "http://localhost:8081"),
+    process.env.OPENNEST_API_ORIGIN ?? "http://localhost:8080",
   );
   const siteOrigin = origin.parse(
-    process.env.OPENNEST_SITE_ORIGIN ??
-      (mode === "PRIMARY" ? "http://localhost:3000" : "http://localhost:3001"),
+    process.env.OPENNEST_SITE_ORIGIN ?? "http://localhost:3000",
   );
   const lanOrigins = getDevelopmentLanOrigins();
   if (
@@ -45,12 +42,10 @@ export function getConfig() {
       .parse(revision);
   const repository = "https://github.com/Vishveshwara/opennest";
   return {
-    mode,
     apiOrigin,
     browserApiOrigin: lanOrigins.length ? "" : apiOrigin,
     siteOrigin,
     mapKey: process.env.OPENNEST_MAPTILER_KEY ?? "",
-    basePath: mode === "SANDBOX" ? "/recruiter-sandbox" : "",
     sourceUrl: revision ? `${repository}/tree/${revision}` : repository,
     licenseUrl: `${repository}/blob/${revision || "main"}/LICENSE`,
   };
@@ -59,10 +54,7 @@ export function getConfig() {
 export function getDevelopmentLanOrigins(): string[] {
   const configured = process.env.OPENNEST_DEV_LAN_ORIGINS?.trim() ?? "";
   if (!configured) return [];
-  if (
-    process.env.NODE_ENV === "production" ||
-    (process.env.OPENNEST_UI_MODE ?? "PRIMARY") !== "PRIMARY"
-  )
+  if (process.env.NODE_ENV === "production")
     throw new Error("OpenNest development LAN access is unavailable in this mode.");
   return z
     .array(

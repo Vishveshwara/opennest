@@ -35,7 +35,6 @@ import {
   searchFormQuery,
 } from "@/lib/search";
 import type { Listing } from "@/lib/contracts";
-import { useSession } from "./session";
 import { Button } from "./ui/button";
 import { Notice } from "./common";
 
@@ -93,7 +92,6 @@ export function SearchView({
   pagination?: ReactNode;
   children?: ReactNode;
 }) {
-  const { config } = useSession();
   const router = useRouter();
   const [map, setMap] = useState(false);
   const [notice, setNotice] = useState("");
@@ -118,7 +116,7 @@ export function SearchView({
   const href = (page: number) => {
     const params = new URLSearchParams(query);
     params.set("page", String(page));
-    return `${config.basePath}/?${params}`;
+    return `/?${params}`;
   };
   const onSelect = useCallback(
     (id: string) => setSelection((current) => ({ ...current, id })),
@@ -131,7 +129,7 @@ export function SearchView({
       requestedQuery.current = valid;
       startNavigation(() => {
         setFormQuery(valid);
-        router.push(`${config.basePath}/?${valid}`, { scroll: false });
+        router.push(`/?${valid}`, { scroll: false });
       });
     } catch (error) {
       setNotice(
@@ -186,7 +184,7 @@ export function SearchView({
           <SearchFilters
             key={query}
             query={query}
-            action={`${config.basePath}/`}
+            action="/"
             sort={formParams.get("sort") ?? "NEWEST"}
             size={formParams.get("size") ?? "20"}
             submit={submit}
@@ -221,7 +219,7 @@ export function SearchView({
             </p>
           </div>
           <form
-            action={`${config.basePath}/`}
+            action="/"
             method="get"
             className="results-tools"
             onSubmit={submit}
@@ -305,7 +303,7 @@ export function SearchView({
         </div>
         <div className="results-subline">
           <span>Quoted monthly rent · Basis shown on every place</span>
-          <Link href={`${config.basePath}/`} className="text-link">
+          <Link href="/" className="text-link">
             Clear filters
           </Link>
         </div>
@@ -313,7 +311,7 @@ export function SearchView({
         {error && (
           <Notice error>
             {error}{" "}
-            <Link href={`${config.basePath}/`} className="text-link">
+            <Link href="/" className="text-link">
               Start a new search
             </Link>
           </Notice>
@@ -342,7 +340,7 @@ export function SearchView({
             <Button asChild variant="outline">
               <Link
                 href={
-                  result.totalElements > 0 ? href(0) : `${config.basePath}/`
+                  result.totalElements > 0 ? href(0) : "/"
                 }
               >
                 {result.totalElements > 0 ? "First page" : "Explore all places"}
@@ -373,7 +371,7 @@ export function SearchView({
           </p>
         </div>
         <Button asChild variant="outline">
-          <Link href={`${config.basePath}/my-listings`}>
+          <Link href="/my-listings">
             Have a place to share? <ArrowRight size={16} />
           </Link>
         </Button>

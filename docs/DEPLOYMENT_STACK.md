@@ -21,7 +21,7 @@ The Dockerfile includes the Linux native AVIF decoder runtime and runs as a non-
 
 Use HTTPS origins on the same site for sessions. The guide uses `https://open-nest.space` on Vercel and proposes `https://api.open-nest.space` on Render. These are distinct origins. Credentialed browser fetches require exact-origin CORS, an API-host-only Secure/HttpOnly/SameSite=Lax cookie and the synchronizer CSRF token on mutations. An unrelated Vercel preview and Render service URL can exercise public search, but cannot verify this cookie flow. The development LAN rewrite is local only. [Authentication contract](AUTHENTICATION.md)
 
-Keep the real deployment in PRODUCTION/PRIMARY. Give any recruiter environment its own frontend configuration, backend, database, session store, credentials and media. Only the explicit development sandbox can switch personas or reset fabricated multi-city data. A public recruiter deployment still requires its own isolation and capacity checks. The main site serves listings across India regardless of hosting region. [Isolation and operator controls](PHASE4_HANDOFF.md)
+Keep the real deployment in PRODUCTION/PRIMARY. Give preview builds independent configuration, databases, session stores, credentials and media. The main site serves listings across India regardless of hosting region.
 
 ## Decisions before public deployment
 

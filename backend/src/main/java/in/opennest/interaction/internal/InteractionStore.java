@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
-import in.opennest.common.SandboxBoundary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,15 +15,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class InteractionStore {
     static final String ALLEGATION = "Brokerage reported. This is an allegation, not a finding of misconduct.";
     private final JdbcTemplate jdbc;
-    private final SandboxBoundary boundary;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
-    InteractionStore(JdbcTemplate jdbc, PlatformTransactionManager manager, SandboxBoundary boundary) {
-        this.jdbc = jdbc; this.boundary = boundary;
+    InteractionStore(JdbcTemplate jdbc, PlatformTransactionManager manager) {
+        this.jdbc = jdbc;
         writes = new TransactionTemplate(manager);
         reads = new TransactionTemplate(manager);
-        reads.setReadOnly(!boundary.sandbox());
+        reads.setReadOnly(true);
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
@@ -32,13 +30,13 @@ class InteractionStore {
     JdbcTemplate jdbc() { return jdbc; }
     <T> T read(Supplier<T> work) { return execute(reads, work); }
     /**
-     * Runs a reset-guarded interaction transaction and retains the original application failure when rollback also fails.
+     * Runs a interaction transaction and retains the original application failure when rollback also fails.
      */
     private <T> T execute(TransactionTemplate template, Supplier<T> work) {
         var original = new RuntimeException[1];
         try {
             return template.execute(status -> {
-                try { boundary.lock(); return work.get(); }
+                try { return work.get(); }
                 catch (RuntimeException failure) { original[0] = failure; throw failure; }
             });
         } catch (RuntimeException failure) {

@@ -13,16 +13,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 class IdentitySettingsTests {
-
-    @Test void sandboxPersonasEnableSeparateSessionsWithoutTelegram() {
-        var environment = configured().withProperty("opennest.identity.telegram-enabled", "false")
-                .withProperty("opennest.deployment.data-mode", "SANDBOX")
-                .withProperty("opennest.deployment.features.persona-switching", "true");
-        process(environment);
-        assertThat(environment.getProperty("opennest.identity.sessions-enabled")).isEqualTo("true");
-        assertThat(environment.getProperty("opennest.identity.telegram-enabled")).isEqualTo("false");
-        assertThat(environment.getProperty("spring.session.redis.namespace")).isEqualTo("opennest:development:sandbox:personas:v1:sessions");
-    }
+    private static final String PRIVATE_CANARY = "fabricated-identity-private-canary";
+    private static final String SAFE_FAILURE = "Invalid OpenNest identity settings; check credentials, origins and deployment isolation";
 
     @Test void permitsExplicitPrivateLanOriginsOnlyInPrimaryDevelopment() {
         var environment = configured().withProperty("OPENNEST_DEV_LAN_ORIGINS", "http://192.168.1.9:3000,http://10.0.0.2:3000");
@@ -30,8 +22,6 @@ class IdentitySettingsTests {
                 .containsExactly("http://192.168.1.9:3000", "http://10.0.0.2:3000");
         IdentitySettings.read(environment);
         assertRejected(environment.withProperty("opennest.deployment.environment", "PRODUCTION"));
-        assertRejected(environment.withProperty("opennest.deployment.environment", "DEVELOPMENT")
-                .withProperty("opennest.deployment.data-mode", "SANDBOX"));
     }
 
     @ParameterizedTest @ValueSource(strings = {
@@ -42,29 +32,19 @@ class IdentitySettingsTests {
         assertRejected(configured().withProperty("OPENNEST_DEV_LAN_ORIGINS", origin));
     }
 
-    @Test void rejectsSandboxOperatorCommandsInPrimary() {
-        assertThatThrownBy(() -> process(configured().withProperty("opennest.sandbox.command", "reset")))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("dedicated development sandbox");
-    }
-
-    private static final String PRIVATE_CANARY = "fabricated-identity-private-canary";
-    private static final String SAFE_FAILURE = "Invalid OpenNest identity settings; check credentials, origins and deployment isolation";
-
     @ParameterizedTest
     @CsvSource({
             "DEVELOPMENT,PRIMARY,development:primary,OPENNEST_SESSION",
-            "DEVELOPMENT,SANDBOX,development:sandbox,OPENNEST_SANDBOX_SESSION",
             "PRODUCTION,PRIMARY,production:primary,__Host-OPENNEST_SESSION",
             "production,primary,production:primary,__Host-OPENNEST_SESSION",
-            "development,sandbox,development:sandbox,OPENNEST_SANDBOX_SESSION",
             "Production,Primary,production:primary,__Host-OPENNEST_SESSION"
     })
     void isolatesSelectedOriginsCookieAndRedisNamespace(String runtime, String mode, String realm, String cookie) {
         var environment = configured().withProperty("opennest.deployment.environment", runtime)
                 .withProperty("opennest.deployment.data-mode", mode);
         var settings = IdentitySettings.read(environment);
-        assertThat(settings.selected(environment).backendOrigin())
-                .isEqualTo(mode.equalsIgnoreCase("SANDBOX") ? "https://sandbox-api.opennest.example" : "https://api.opennest.example");
+        assertThat(settings.primary().backendOrigin())
+                .isEqualTo("https://api.opennest.example");
         assertThat(IdentitySettings.realm(environment)).isEqualTo(realm);
         assertThat(IdentitySettings.cookieName(environment)).isEqualTo(cookie);
         process(environment);
@@ -91,7 +71,7 @@ class IdentitySettingsTests {
     @ValueSource(strings = {"http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"})
     void permitsHttpOnlyForLocalDevelopment(String origin) {
         var environment = configured().withProperty("opennest.identity.primary.backend-origin", origin);
-        assertThat(IdentitySettings.read(environment).selected(environment).backendOrigin()).isEqualTo(origin);
+        assertThat(IdentitySettings.read(environment).primary().backendOrigin()).isEqualTo(origin);
         environment.withProperty("opennest.deployment.environment", "PRODUCTION");
         assertRejected(environment);
     }
@@ -101,14 +81,6 @@ class IdentitySettingsTests {
     void requiresHttpsForEveryProductionOrigin(String key) {
         assertRejected(configured().withProperty("opennest.deployment.environment", "PRODUCTION")
                 .withProperty("opennest.identity.primary." + key, "http://localhost:8080"));
-    }
-
-    @Test
-    void rejectsSharedPrimaryAndSandboxBackendOrigins() {
-        var environment = configured().withProperty("opennest.identity.sandbox.backend-origin",
-                "https://api.opennest.example");
-        assertRejected(environment);
-        assertRejected(environment.withProperty("opennest.deployment.data-mode", "SANDBOX"));
     }
 
     @ParameterizedTest
@@ -134,7 +106,6 @@ class IdentitySettingsTests {
         var settings = IdentitySettings.read(environment);
         assertThat(settings.toString()).isEqualTo("IdentitySettings[redacted]");
         assertThat(settings.primary().toString()).isEqualTo("Origins[redacted]");
-        assertThat(settings.sandbox().toString()).isEqualTo("Origins[redacted]");
         var failure = catchThrowable(() -> IdentitySettings.read(environment
                 .withProperty("opennest.identity.telegram-enabled", PRIVATE_CANARY)));
         assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessage(SAFE_FAILURE).hasNoCause();
@@ -178,9 +149,7 @@ class IdentitySettingsTests {
                 .withProperty("opennest.deployment.data-mode", "PRIMARY")
                 .withProperty("opennest.identity.telegram-enabled", "true")
                 .withProperty("opennest.identity.primary.backend-origin", "https://api.opennest.example")
-                .withProperty("opennest.identity.primary.frontend-origin", "https://opennest.example")
-                .withProperty("opennest.identity.sandbox.backend-origin", "https://sandbox-api.opennest.example")
-                .withProperty("opennest.identity.sandbox.frontend-origin", "https://sandbox.opennest.example");
+                .withProperty("opennest.identity.primary.frontend-origin", "https://opennest.example");
     }
 
     private void assertRejected(MockEnvironment environment) {

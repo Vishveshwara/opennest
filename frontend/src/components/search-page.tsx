@@ -18,7 +18,7 @@ export type SearchPageProps = {
 
 export async function SearchPage({ searchParams }: SearchPageProps) {
   const config = getConfig();
-  const path = `${config.basePath}/`;
+  const path = "/";
   const raw = searchParamsObject(await searchParams);
   const native =
     raw.getAll(searchFormKey).length === 1 && raw.get(searchFormKey) === "1";
@@ -74,7 +74,7 @@ export async function SearchPage({ searchParams }: SearchPageProps) {
     >
       {result?.items.map((listing) => (
         <SearchListing key={listing.id} id={listing.id}>
-          <ListingCard listing={listing} basePath={config.basePath} />
+          <ListingCard listing={listing} />
         </SearchListing>
       ))}
     </SearchView>

@@ -34,16 +34,14 @@ Copy the template only on first use:
 if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
-In the private `.env`, set **both** `DB_PASSWORD` and `SANDBOX_DB_PASSWORD` to different locally generated passwords. Use plain single-line values that are safe for dotenv interpolation, such as random hex. Keep existing passwords when reusing volumes. Leave local Redis credentials and database CA paths empty. The checked-in Compose file publishes Redis only on loopback. Keep provider features disabled for the browsing test. If you already have bot settings, the container recipe below passes only the database settings it needs.
+In the private `.env`, set a locally generated `DB_PASSWORD`. Use plain single-line values that are safe for dotenv interpolation, such as random hex. Keep existing passwords when reusing volumes. Leave local Redis credentials and database CA paths empty. The checked-in Compose file publishes Redis only on loopback. Keep provider features disabled for the browsing test. If you already have bot settings, the container recipe below passes only the database settings it needs.
 
 | Service | Default host address | Address inside its Docker network |
 | --- | --- | --- |
 | Primary PostGIS | `127.0.0.1:5432` | `postgres:5432` |
 | Primary Redis | `127.0.0.1:6379` | `redis:6379` |
-| Optional sandbox PostGIS | `127.0.0.1:5433` | `sandbox-postgres:5432` |
-| Optional sandbox Redis | `127.0.0.1:6380` | `sandbox-redis:6379` |
 
-If a host port is occupied, change `DB_PORT`, `REDIS_PORT`, `SANDBOX_DB_PORT` or `SANDBOX_REDIS_PORT` in the private file. For example, use `DB_PORT=55432` if a Windows PostgreSQL service already owns 5432. The internal service ports in the right column stay fixed. Keep primary and sandbox host ports distinct.
+If a host port is occupied, change `DB_PORT` or `REDIS_PORT` in the private file. For example, use `DB_PORT=55432` if a Windows PostgreSQL service already owns 5432. The internal service ports in the right column stay fixed.
 
 ```powershell
 docker compose config --quiet
@@ -121,7 +119,7 @@ npm.cmd ci
 npm.cmd run dev -- --hostname localhost
 ```
 
-Visit `http://localhost:3000`. Search with the city blank, then try a city and change the rent sort. Check that a fresh database shows the empty result state and that the page loads without signing in. The frontend defaults to `OPENNEST_UI_MODE=PRIMARY`, `OPENNEST_API_ORIGIN=http://localhost:8080` and `OPENNEST_SITE_ORIGIN=http://localhost:3000`. If overriding these, use a private `frontend/.env.local` based on [the frontend template](../frontend/.env.example). Use `localhost` consistently for browser URLs. The root `.env` contains backend secrets.
+Visit `http://localhost:3000`. Search with the city blank, then try a city and change the rent sort. Check that a fresh database shows the empty result state and that the page loads without signing in. The frontend defaults to `OPENNEST_API_ORIGIN=http://localhost:8080` and `OPENNEST_SITE_ORIGIN=http://localhost:3000`. If overriding these, use a private `frontend/.env.local` based on [the frontend template](../frontend/.env.example). Use `localhost` consistently for browser URLs. The root `.env` contains backend secrets.
 
 ## 5. Test authenticated behavior
 
@@ -137,19 +135,9 @@ The setup helper reads the token privately, checks the bot and current webhook s
 
 **Photos and maps.** The Docker browsing recipe disables storage. The browser acceptance suite below tests conversion, signed uploads and finalization using controlled storage. For a live-provider check, use the host launcher with dedicated development R2 buckets/credentials and exact localhost CORS. An optional browser-restricted MapTiler key belongs in the frontend environment. [R2 setup](LISTINGS_HANDOFF.md) · [Map and LAN verification](PHASE5_HANDOFF.md)
 
-**Recruiter sandbox.** To bring up its separate store pair, run:
-
-```powershell
-docker compose --profile sandbox up -d --wait --wait-timeout 180
-docker compose exec -T sandbox-postgres psql -U opennest_sandbox -d opennest_sandbox -Atc 'SELECT current_database(), public.postgis_version()'
-docker compose exec -T sandbox-redis redis-cli -e ping
-```
-
-For manual persona tests, start a separate backend on 8081 using only its sandbox credentials, `OPENNEST_ENVIRONMENT=DEVELOPMENT`, `OPENNEST_DATA_MODE=SANDBOX`, `OPENNEST_PERSONA_SWITCHING=true` and Telegram disabled. The dedicated backend seeds fabricated multi-city records on first startup. Configure a separate frontend on 3001 for that API and open `http://localhost:3001/recruiter-sandbox`. The PRIMARY launcher accepts only DEVELOPMENT/PRIMARY. For simultaneous UIs, build once and run two `npm run start` processes with their respective configs. The automated browser suite creates both environments for you. [Sandbox startup and persona flow](PHASE4_HANDOFF.md#start-the-dedicated-sandbox) · [Frontend process settings](PHASE5_HANDOFF.md#run-locally)
-
 ## 6. Run the automated checks
 
-Use fresh PowerShell windows from the repository root, with Java 25 and Linux Docker running. Testcontainers creates disposable PostGIS and Redis instances. Leave external schema-test overrides unset and keep real bot, R2 and production credentials out of test process environments. Stop manual frontend processes before the browser test so ports 3000/3001 are available.
+Use fresh PowerShell windows from the repository root, with Java 25 and Linux Docker running. Testcontainers creates disposable PostGIS and Redis instances. Leave external schema-test overrides unset and keep real bot, R2 and production credentials out of test process environments. Stop manual frontend processes before the browser test so port 3000 is available.
 
 **Backend and repository checks**
 
@@ -178,14 +166,14 @@ Pop-Location
 .\backend\mvnw.cmd --batch-mode --no-transfer-progress --settings docs/verification/backend-dependencies/settings.xml --global-settings docs/verification/backend-dependencies/settings.xml --file backend/pom.xml '-Pisolation-integration' '-Dtest=OpenNestApplicationTests' '-Dit.test=FrontendBrowserHarness' verify
 ```
 
-Check each command's exit status before continuing. The production build supplies the frontend assets for Playwright. The Java harness starts both backends, their isolated stores and controlled providers, then invokes Playwright against the two Next.js servers. Launching Playwright alone skips that setup and the config rejects it. [Frontend workflow](../.github/workflows/frontend.yml)
+Check each command's exit status before continuing. The production build supplies the frontend assets for Playwright. The Java harness starts the backend with disposable stores and controlled providers, then invokes Playwright against one Next.js server. Launching Playwright alone skips that setup and the config rejects it. [Frontend workflow](../.github/workflows/frontend.yml)
 
 ## 7. Stop and diagnose
 
-Stop the host frontend or Java launcher with Ctrl+C in its terminal. From the first window, stop the containerized API and both store pairs while retaining their data:
+Stop the host frontend or Java launcher with Ctrl+C in its terminal. From the first window, stop the containerized API and both stores while retaining their data:
 
 ```powershell
-$localApi | docker compose -f docker-compose.yml -f - --profile sandbox down
+$localApi | docker compose -f docker-compose.yml -f - down
 ```
 
 Omitting `--volumes` preserves named volumes for the next run. Do not delete a volume to resolve a password or migration mismatch.
@@ -197,6 +185,6 @@ Omitting `--volumes` preserves named volumes for the next run. Do not delete a v
 | API connection refused or startup stops | Run `$localApi \| docker compose -f docker-compose.yml -f - ps -a` and inspect bounded local logs for the affected service. Verify database name, PostgreSQL readiness, migration history and the container's `postgres:5432` target. |
 | Browser loads but search fails | Check the direct search URL first. Check the configured API and site origins for port or hostname differences, restart Next.js after env changes, and look for `no-store` on the API response. |
 | Login or upload unavailable | The browsing recipe explicitly turns these off. Use the controlled browser suite or the development-provider setup above. |
-| Browser harness cannot start a server | Free ports 3000/3001, install Chromium, then build the frontend before running the harness. |
+| Browser harness cannot start a server | Free port 3000, install Chromium, then build the frontend before running the harness. |
 
 For a hosted rehearsal, switch to the [Render, Supabase and Vercel deployment guide](DEPLOYMENT_SETUP.md).

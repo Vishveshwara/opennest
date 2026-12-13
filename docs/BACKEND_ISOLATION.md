@@ -24,15 +24,15 @@ JUnit reports appear in `backend/target/surefire-reports` and `backend/target/fa
 
 ## What the suite checks
 
-- Boot independently configured PRODUCTION/PRIMARY and DEVELOPMENT/SANDBOX contexts. Neither receives the other deployment's secrets. Flyway and Hibernate run normally, without auto-configuration exclusions.
+- Boot independently configured PRODUCTION/PRIMARY and DEVELOPMENT/PRIMARY contexts. Neither receives the other deployment's secrets. Flyway and Hibernate run normally, without auto-configuration exclusions.
 - Apply V1/V2 to both databases and verify their checksums match. Use actual PostGIS and actual Redis reads/writes through each context's configured clients.
 - Store the same UUID/key with different values in each deployment. Read and write through test-only HTTP handlers with absent, true, false, PRIMARY, SANDBOX, and invalid `X-Sandbox-Mode` values. Verify the other stores never receive those writes.
-- Reject sandbox PostgreSQL credentials at the primary server, including when the primary username is supplied with the sandbox password. Reject startup with that wrong database password. Reject the sandbox Redis password at primary Redis and return safe 503 from the affected test request without fallback.
+- Reject development PostgreSQL credentials at the production server, including when the production username is supplied with the development password. Reject startup with that wrong database password. Reject the development Redis password at production Redis and return safe 503 from the affected test request without fallback.
 - Verify headers cannot authenticate, elevate roles, bypass CSRF, or enable normal/demo/login routes. MockMvc supplies trusted test principals; no HTTP login substitute is enabled.
 - Reject every production development/demo flag, sandbox mode, sandbox secrets, and missing required production database/Redis inputs.
 - Start an additional production context without test configuration and inspect its handler registry. Only the framework error controller may exist; no demo, login, probe, or default user handler is allowed.
 - Corrupt each database's Flyway checksum temporarily and require startup failure without repair. Restore the checksum afterward. Cause a real V1 DDL failure with an isolated database owner lacking PostGIS installation privileges; verify no application table survives the failed migration.
-- Stop primary Redis, then primary PostgreSQL. Require safe 503 responses and database startup failure. Verify sandbox still reads and writes independently after both outages.
+- Stop primary Redis, then primary PostgreSQL. Require safe 503 responses and database startup failure. Verify development still reads and writes independently after both outages.
 
 Probe handlers, their security chain, test principals, and shortened client timeouts exist only under `src/isolation-test/java`. They are absent from the packaged application. Probe writes are test plumbing across the two stores, not a claim of a distributed transaction or business-service implementation.
 

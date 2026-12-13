@@ -75,8 +75,4 @@ describe("login returns", () => {
   );
   it("keeps local search parameters", () =>
     expect(safeReturnPath("/my-listings?page=2")).toBe("/my-listings?page=2"));
-  it("confines sandbox destinations", () =>
-    expect(safeReturnPath("/account", "/recruiter-sandbox")).toBe(
-      "/recruiter-sandbox/",
-    ));
 });

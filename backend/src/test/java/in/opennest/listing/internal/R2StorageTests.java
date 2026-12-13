@@ -169,23 +169,6 @@ class R2StorageTests {
         }
     }
 
-    @ParameterizedTest @CsvSource({"R2_STAGING_BUCKET,SANDBOX_R2_STAGING_BUCKET", "R2_STAGING_BUCKET,SANDBOX_R2_FINAL_BUCKET",
-            "R2_FINAL_BUCKET,SANDBOX_R2_STAGING_BUCKET", "R2_FINAL_BUCKET,SANDBOX_R2_FINAL_BUCKET"})
-    void rejectsEveryPrimaryAndSandboxBucketCollisionEvenWhenStorageIsDisabled(String primary, String sandbox) {
-        var settings = new MockEnvironment().withProperty(primary, "shared-private-bucket").withProperty(sandbox, "shared-private-bucket");
-        rejected(settings);
-    }
-
-    @ParameterizedTest @ValueSource(strings = {"R2_ACCESS_KEY_ID", "R2_SECRET_KEY"})
-    void rejectsSharedCredentialsEvenWhenStorageIsDisabled(String key) {
-        rejected(new MockEnvironment().withProperty(key, "fabricated-shared-secret").withProperty("SANDBOX_" + key, "fabricated-shared-secret"));
-    }
-
-    @ParameterizedTest @ValueSource(strings = {"SANDBOX_R2_ACCESS_KEY_ID", "SANDBOX_R2_SECRET_KEY"})
-    void productionRejectsSandboxCredentialsEvenWhenStorageIsDisabled(String key) {
-        rejected(new MockEnvironment().withProperty("opennest.deployment.environment", "PRODUCTION").withProperty(key, "fabricated-demo-secret"));
-    }
-
     @ParameterizedTest @ValueSource(strings = {"TRUE", "False", "yes", "1", ""})
     void rejectsNonCanonicalStorageFlags(String flag) { rejected(new MockEnvironment().withProperty("OPENNEST_STORAGE_ENABLED", flag)); }
 
@@ -194,7 +177,6 @@ class R2StorageTests {
         rejected(configured().withProperty("R2_ACCOUNT_ID", "not-an-account"));
         rejected(configured().withProperty("R2_FINAL_BUCKET", "primary-staging"));
         rejected(configured().withProperty("R2_STAGING_BUCKET", "https://invalid.example/bucket"));
-        rejected(configured().withProperty("opennest.deployment.data-mode", "SANDBOX"));
         try (var storage = new R2Storage(configured())) { assertThat(storage.enabled()).isTrue(); }
     }
 
