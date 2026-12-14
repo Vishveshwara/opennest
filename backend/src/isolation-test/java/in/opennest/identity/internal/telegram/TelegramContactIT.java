@@ -259,6 +259,13 @@ class TelegramContactIT {
         assertThat(listingJson(anonymous.send("GET", search, null, false), 200).get("totalElements").asInt()).isZero();
         assertThat(admin.send("POST", endpoint, draft.replace("fabricated-post", "other-slug"), true).statusCode()).isEqualTo(409);
 
+        String missing = endpoint + "/" + UUID.randomUUID();
+        String edit = draft.replace("A short original note", "Updated note").replace("{", "{\"version\":1,");
+        assertThat(admin.send("GET", missing, null, false).statusCode()).isEqualTo(404);
+        assertThat(admin.send("PATCH", missing, edit, true).statusCode()).isEqualTo(404);
+        assertThat(admin.send("PATCH", missing + "/publication", "{\"published\":true,\"version\":0}", true).statusCode()).isEqualTo(404);
+        assertThat(ordinary.send("GET", endpoint + "/" + id, null, false).statusCode()).isEqualTo(403);
+
         var nativePost = listingJson(ordinary.send("POST", "/api/v1/listings", pgDraft().replace("Pune", "Map Test City"), true), 201);
         UUID nativeId = UUID.fromString(nativePost.get("id").asString());
         jdbc(0).update("update properties set status='ACTIVE' where id=?", nativeId);
@@ -286,10 +293,13 @@ class TelegramContactIT {
                 .get("items").get(0).get("id").asString()).isEqualTo(nativeId.toString());
         assertThat(listingJson(anonymous.send("GET", search.replace("includeExternal=true", "includeExternal=false"), null, false), 200)
                 .get("totalElements").asInt()).isEqualTo(1);
-        var edited = listingJson(admin.send("PATCH", endpoint + "/" + id,
-                draft.replace("A short original note", "Updated note").replace("{", "{\"version\":1,"), true), 200);
+        var edited = listingJson(admin.send("PATCH", endpoint + "/" + id, edit, true), 200);
         assertThat(edited.get("note").asString()).isEqualTo("Updated note");
         assertThat(edited.get("published").asBoolean()).isTrue();
+        assertThat(admin.send("PATCH", endpoint + "/" + id, edit, true).statusCode()).isEqualTo(409);
+        var current = admin.send("GET", endpoint + "/" + id, null, false);
+        assertThat(current.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(listingJson(current, 200)).isEqualTo(edited);
         assertThat(admin.send("PATCH", publication, "{\"published\":false,\"version\":2}", true).statusCode()).isEqualTo(200);
         assertThat(listingJson(anonymous.send("GET", search, null, false), 200).get("totalElements").asInt()).isEqualTo(1);
     }

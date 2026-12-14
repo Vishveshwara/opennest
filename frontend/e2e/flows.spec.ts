@@ -262,10 +262,45 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
   await page.goto(home);
   await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
   await page.goto("/admin/external-listings");
+  await page.getByRole("button", { name: "Edit listing" }).click();
+  const draftHeadline = "Fabricated unfinished headline";
+  const headline = page.getByLabel("Headline", { exact: true });
+  await headline.fill(draftHeadline);
   await page.getByRole("button", { name: "Publish draft" }).click();
   await expect(page.getByText("Listing is visible on the homepage and map.")).toBeVisible();
+  await expect(headline).toHaveValue(draftHeadline);
+
+  const otherTab = await page.context().newPage();
+  const competingHeadline = "Fabricated headline saved in another tab";
+  try {
+    await otherTab.goto("/admin/external-listings");
+    await otherTab.getByRole("button", { name: "Edit listing" }).click();
+    await otherTab.getByLabel("Headline", { exact: true }).fill(competingHeadline);
+    await otherTab.getByRole("button", { name: "Save changes" }).click();
+    await expect(otherTab.getByRole("region", { name: "Saved external listings" })
+      .getByRole("heading", { name: competingHeadline, exact: true })).toBeVisible();
+  } finally {
+    await otherTab.close();
+  }
+  let writes = 0;
+  page.on("request", (entry) => {
+    if (entry.method() === "PATCH" && entry.url().includes("/api/v1/admin/external-listings/")) writes++;
+  });
+  const save = page.getByRole("button", { name: "Save changes" });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Load current post" }).click();
+  const current = page.getByRole("complementary", { name: "Current saved post" });
+  await expect(current.getByText(competingHeadline, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Saved external listings" })
+    .getByRole("heading", { name: competingHeadline, exact: true })).toBeVisible();
+  await expect(headline).toHaveValue(draftHeadline);
+  expect(writes).toBe(1);
+  await save.click();
+  await expect(page.getByRole("region", { name: "Saved external listings" })
+    .getByRole("heading", { name: draftHeadline, exact: true })).toBeVisible();
   await page.goto(home);
-  const card = page.locator(".listing-card").filter({ hasText: title });
+  const card = page.locator(".listing-card").filter({ hasText: draftHeadline });
   await expect(card.getByText("External listing · Housing.com")).toBeVisible();
   await expect(card.getByRole("link", { name: "View on Housing.com" })).toHaveAttribute("href", source);
   await expect(card.locator("img")).toHaveCount(0);
@@ -285,7 +320,7 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
   await page.getByRole("button", { name: "Unpublish", exact: true }).click();
   await expect(page.getByText("Listing unpublished.")).toBeVisible();
   await page.goto(home);
-  await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: draftHeadline })).toHaveCount(0);
 });
 
 test("Telegram, all rental modes, direct uploads, publication, reveals, reviews, and pause", async ({

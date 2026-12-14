@@ -27,6 +27,12 @@ class ExternalListingStore {
         return store.pageResponse(search, count, rows.stream().map(ExternalListingStore::adminPost).toList());
     }
 
+    Map<String, Object> find(UUID id) {
+        var rows = jdbc.queryForList("select * from external_listing_posts where id = ?", id);
+        if (rows.isEmpty()) throw new RequestFailure(RequestFailure.Kind.NOT_FOUND);
+        return adminPost(rows.getFirst());
+    }
+
     Map<String, Object> create(ExternalListingPost post) {
         return write("""
                 insert into external_listing_posts (id, source_key, source_url, title, note, city, locality, category,
@@ -61,7 +67,11 @@ class ExternalListingStore {
         List<Map<String, Object>> rows;
         try { rows = named.queryForList(sql, values); }
         catch (DuplicateKeyException failure) { throw new RequestFailure(RequestFailure.Kind.CONFLICT); }
-        if (rows.isEmpty()) throw new RequestFailure(RequestFailure.Kind.CONFLICT);
+        if (rows.isEmpty()) {
+            boolean exists = Boolean.TRUE.equals(jdbc.queryForObject(
+                    "select exists (select 1 from external_listing_posts where id = ?)", Boolean.class, values.get("id")));
+            throw new RequestFailure(exists ? RequestFailure.Kind.CONFLICT : RequestFailure.Kind.NOT_FOUND);
+        }
         return adminPost(rows.getFirst());
     }
 

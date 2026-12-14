@@ -29,6 +29,10 @@ class ExternalListingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(listings.read(() -> external.page(page, listings)));
     }
 
+    @GetMapping("/{id}") ResponseEntity<Map<String, Object>> find(@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(external.find(id));
+    }
+
     @PostMapping ResponseEntity<Map<String, Object>> create(@RequestBody JsonNode body) {
         ListingInput.fields(body, ExternalListingPost.fields(false));
         var post = ExternalListingPost.parse(body);

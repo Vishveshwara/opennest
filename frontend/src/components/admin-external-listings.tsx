@@ -35,8 +35,10 @@ function ExternalListingsManager() {
   const [list, setList] = useState<AdminPage | null>(null);
   const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<AdminExternalListing | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editor, setEditor] = useState<{ initial: AdminExternalListing | null; revision: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveConflict, setSaveConflict] = useState(false);
+  const [reviewCurrent, setReviewCurrent] = useState(false);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
 
@@ -54,15 +56,28 @@ function ExternalListingsManager() {
     return () => controller.abort();
   }, [api, page, revision]);
 
-  function choose(post: AdminExternalListing | null) {
+  function resetEditor(post: AdminExternalListing | null) {
     setSelected(post);
-    setEditing(true);
+    setEditor((current) => ({ initial: post, revision: (current?.revision ?? 0) + 1 }));
+    setSaveConflict(false);
+    setReviewCurrent(false);
+  }
+
+  function choose(post: AdminExternalListing | null) {
+    resetEditor(post);
     setNotice("");
     setFailure("");
   }
 
+  function updateListRow(post: AdminExternalListing) {
+    setList((current) => current && ({
+      ...current, items: current.items.map((item) => item.id === post.id ? post : item),
+    }));
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saveConflict) return;
     const form = new FormData(event.currentTarget);
     const kind = String(form.get("kind"));
     const draft = {
@@ -82,12 +97,40 @@ function ExternalListingsManager() {
       setNotice(!selected ? "Draft saved. You can publish it when it is ready."
         : saved.published ? "Listing is visible on the homepage and map." : "Listing is saved as a draft.");
       if (!selected) setPage(0);
-      setSelected(saved);
+      resetEditor(saved);
+      updateListRow(saved);
       setRevision((value) => value + 1);
     } catch (error) {
-      setFailure(error instanceof ApiError && error.status === 400
-        ? "Check that the Housing.com URL is for an individual listing, matches the rental type, and that the map coordinates are valid."
-        : errorMessage(error));
+      if (selected && error instanceof ApiError && error.status === 409) {
+        setSaveConflict(true);
+        setReviewCurrent(false);
+        setFailure("This draft conflicts with a saved listing. Load the current post to review before saving again.");
+      } else {
+        setFailure(error instanceof ApiError && error.status === 400
+          ? "Check that the Housing.com URL is for an individual listing, matches the rental type, and that the map coordinates are valid."
+          : errorMessage(error));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function loadCurrentPost() {
+    if (!selected) return;
+    setSaving(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const current = await api.request(`${endpoint}/${selected.id}`, adminExternalListingSchema);
+      setSelected(current);
+      updateListRow(current);
+      setSaveConflict(false);
+      setReviewCurrent(true);
+      setNotice(current.version === selected.version
+        ? "The saved version is unchanged. Check whether another post uses this Housing.com link."
+        : "Review the current post alongside your draft before saving again.");
+    } catch (error) {
+      setFailure(errorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -101,7 +144,15 @@ function ExternalListingsManager() {
       const saved = await api.request(`${endpoint}/${post.id}/publication`, adminExternalListingSchema, "PATCH", {
         version: post.version, published: !post.published,
       });
-      if (selected?.id === saved.id) setSelected(saved);
+      if (selected?.id === saved.id) {
+        if (selected.version === post.version && !saveConflict) {
+          setSelected(saved);
+        } else {
+          setSaveConflict(true);
+          setReviewCurrent(false);
+        }
+      }
+      updateListRow(saved);
       setNotice(saved.published ? "Listing is visible on the homepage and map." : "Listing unpublished.");
       setRevision((value) => value + 1);
     } catch (error) {
@@ -113,10 +164,18 @@ function ExternalListingsManager() {
 
   return (
     <div className="stack">
-      <div><Button onClick={() => choose(null)} disabled={saving || (editing && !selected)}>Add listing</Button></div>
+      <div><Button onClick={() => choose(null)} disabled={saving || (editor !== null && !selected)}>Add listing</Button></div>
       {notice && <div role="status"><Notice>{notice}</Notice></div>}
       {failure && <Notice error>{failure}</Notice>}
-      {editing && <ExternalListingForm key={selected ? `${selected.id}:${selected.version}` : "new"} post={selected} saving={saving} save={save} />}
+      {saveConflict && (
+        <div><Button type="button" variant="outline" onClick={loadCurrentPost} disabled={saving}>Load current post</Button></div>
+      )}
+      {editor && (
+        <div className={reviewCurrent ? "owner-management" : undefined}>
+          <ExternalListingForm key={editor.revision} post={editor.initial} saving={saving} saveBlocked={saveConflict} save={save} />
+          {reviewCurrent && selected && <CurrentPost post={selected} />}
+        </div>
+      )}
       <section className="panel" aria-label="Saved external listings">
         <h2>Saved listings</h2>
         {listError && (
@@ -147,9 +206,30 @@ function ExternalListingsManager() {
   );
 }
 
-function ExternalListingForm({ post, saving, save }: {
+function CurrentPost({ post }: { post: AdminExternalListing }) {
+  const rentalType = post.category === "PG_HOSTEL" ? "PG / Hostel" : post.flatRentalMode === "ROOM" ? "Room in a flat" : "Whole flat";
+  const details = [
+    ["Headline", post.title], ["Housing.com listing URL", post.sourceUrl], ["Rental type", rentalType],
+    ["City", post.city], ["Locality", post.locality], ["Note", post.note || "No note"],
+    ["Approximate latitude", post.publicLocation.latitude], ["Approximate longitude", post.publicLocation.longitude],
+    ["Visibility", post.published ? "Published" : "Draft"],
+  ];
+  return (
+    <aside className="panel" aria-label="Current saved post">
+      <h2>Current saved post</h2>
+      <dl className="detail-list">
+        {details.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd className="break-words">{value}</dd></div>
+        ))}
+      </dl>
+    </aside>
+  );
+}
+
+function ExternalListingForm({ post, saving, saveBlocked, save }: {
   post: AdminExternalListing | null;
   saving: boolean;
+  saveBlocked: boolean;
   save: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [latitude, setLatitude] = useState(post ? String(post.publicLocation.latitude) : "");
@@ -208,7 +288,7 @@ function ExternalListingForm({ post, saving, save }: {
           {mapOpen && <AreaMap onPoint={setPoint} point={point} pointHint="Choose the approximate locality. OpenNest shows an area around the point." />}
         </div>
         <div className="field-wide actions">
-          <Button type="submit">{post ? "Save changes" : "Save draft"}</Button>
+          <Button type="submit" disabled={saveBlocked}>{post ? "Save changes" : "Save draft"}</Button>
         </div>
       </fieldset>
     </form>
