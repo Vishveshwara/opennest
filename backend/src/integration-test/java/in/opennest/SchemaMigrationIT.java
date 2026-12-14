@@ -73,7 +73,7 @@ class SchemaMigrationIT {
                     var context = application.run(arguments.toArray(String[]::new));
                     contexts.add(context);
                     var flyway = context.getBean(Flyway.class);
-                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("11");
+                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("12");
                     assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
                     assertThat(flyway.migrate().migrationsExecuted).isZero();
                     assertThat(flyway.getConfiguration().isCleanDisabled()).isTrue();
@@ -131,7 +131,7 @@ class SchemaMigrationIT {
     }
 
     @Test
-    void upgradesPopulatedV9ThroughV11WithoutChangingLegacyImagesOrHistory() throws Exception {
+    void upgradesPopulatedV9ThroughV12WithoutChangingLegacyImagesOrHistory() throws Exception {
         try (var container = new PostgreSQLContainer(DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("opennest_avif_upgrade").withUsername("avif_upgrade").withPassword("fabricated-avif-upgrade")) {
             container.start();
@@ -157,7 +157,7 @@ class SchemaMigrationIT {
                 assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
                 assertThat(flyway.migrate().migrationsExecuted).isZero();
                 var v10History = strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history ORDER BY installed_rank");
-                var latest = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                var latest = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).target("11").load();
                 assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
                 assertThat(strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history WHERE version <> '11' ORDER BY installed_rank")).isEqualTo(v10History);
                 assertThat(value(connection, "SELECT owner_id FROM listing_records WHERE id=?", property)).isEqualTo(owner);
@@ -167,6 +167,14 @@ class SchemaMigrationIT {
                 assertThat(value(connection, "SELECT count(*) FROM listing_object_deletions")).isEqualTo(0L);
                 assertThat(latest.validateWithResult().validationSuccessful).isTrue();
                 assertThat(latest.migrate().migrationsExecuted).isZero();
+                var v11History = strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history ORDER BY installed_rank");
+                var v12 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                assertThat(v12.migrate().migrationsExecuted).isEqualTo(1);
+                assertThat(strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history WHERE version <> '12' ORDER BY installed_rank")).isEqualTo(v11History);
+                assertThat(value(connection, "SELECT owner_id FROM listing_records WHERE id=?", property)).isEqualTo(owner);
+                assertThat(value(connection, "SELECT count(*) FROM external_listing_posts")).isEqualTo(0L);
+                assertThat(v12.validateWithResult().validationSuccessful).isTrue();
+                assertThat(v12.migrate().migrationsExecuted).isZero();
             }
         }
     }
@@ -221,7 +229,7 @@ class SchemaMigrationIT {
             try (var connection = database.connect()) {
                 assertThat(value(connection, "SELECT public.PostGIS_Lib_Version()").toString()).startsWith("3.5.");
                 var tables = strings(connection, "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> 'spatial_ref_sys' ORDER BY table_name");
-                assertThat(tables).containsExactly("auth_identities", "contact_reveals", "contact_verifications", "flyway_schema_history", "listing_object_deletions", "listing_records", "owner_reviews", "properties", "property_images", "sandbox_state", "telegram_login_receipts", "users");
+                assertThat(tables).containsExactly("auth_identities", "contact_reveals", "contact_verifications", "external_listing_posts", "flyway_schema_history", "listing_object_deletions", "listing_records", "owner_reviews", "properties", "property_images", "sandbox_state", "telegram_login_receipts", "users");
                 for (String table : tables) {
                     if (!table.equals("flyway_schema_history")) {
                         assertThat(value(connection, "SELECT count(*) FROM public." + table)).isEqualTo(0L);
@@ -233,22 +241,22 @@ class SchemaMigrationIT {
                         FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
                         JOIN pg_namespace n ON n.oid=c.relnamespace
                         LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
-                        WHERE n.nspname='public' AND c.relname IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions')
+                        WHERE n.nspname='public' AND c.relname IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')
                             AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum
                         """));
-                current += String.join("\n", strings(connection, "SELECT conrelid::regclass::text || ':' || conname || ':' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='public'::regnamespace AND conname ~ '^(pk_|uq_|fk_|ck_)' ORDER BY conname"));
-                current += String.join("\n", strings(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname LIKE 'ix_%' ORDER BY indexname"));
+                current += String.join("\n", strings(connection, "SELECT conrelid::regclass::text || ':' || conname || ':' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='public'::regnamespace AND (conname ~ '^(pk_|uq_|fk_|ck_)' OR conrelid='public.external_listing_posts'::regclass) ORDER BY conname"));
+                current += String.join("\n", strings(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND (indexname LIKE 'ix_%' OR tablename='external_listing_posts') ORDER BY indexname"));
                 current += "\n" + ownerProfileViewFingerprint(connection);
                 var currentHistory = strings(connection, "SELECT version || ':' || checksum || ':' || success FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-                assertThat(currentHistory).hasSize(11);
+                assertThat(currentHistory).hasSize(12);
                 if (fingerprint != null) {
                     assertThat(current).isEqualTo(fingerprint);
                     assertThat(currentHistory).isEqualTo(history);
                 }
                 fingerprint = current;
                 history = currentHistory;
-                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions')")).isEqualTo(97L);
-                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND is_generated='ALWAYS'")).isEqualTo(3L);
+                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')")).isEqualTo(112L);
+                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND is_generated='ALWAYS'")).isEqualTo(4L);
                 assertThat(value(connection, "SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND contype='f' AND confdeltype='r' AND confupdtype='r' AND NOT condeferrable")).isEqualTo(11L);
             }
         }

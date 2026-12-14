@@ -1,8 +1,29 @@
 import Link from "next/link";
 import { BedDouble, Dumbbell, MapPin, Users, Waves, Wifi } from "lucide-react";
-import type { Listing } from "@/lib/contracts";
+import type { ExternalListing, Listing } from "@/lib/contracts";
 import { TrustBadge, capacityLabel, modeLabel, rentLabel } from "./common";
 import { ListingPhotos } from "./listing-photos";
+import { Button } from "./ui/button";
+
+export function ExternalListingCard({ listing }: { listing: ExternalListing }) {
+  const category = listing.category === "PG_HOSTEL" ? "PG / Hostel"
+    : listing.flatRentalMode === "ROOM" ? "Room in a flat" : "Whole flat";
+  return (
+    <div className="listing-body">
+      <p className="eyebrow">External listing · Housing.com</p>
+      <div className="card-location">
+        <MapPin size={13} aria-hidden />
+        {listing.locality}, {listing.city}
+      </div>
+      <h3>{listing.title}</h3>
+      <p>{category}</p>
+      {listing.note && <p>{listing.note}</p>}
+      <Button asChild variant="outline">
+        <a href={listing.sourceUrl} rel="noreferrer">View on Housing.com</a>
+      </Button>
+    </div>
+  );
+}
 
 export function ListingCard({
   listing,

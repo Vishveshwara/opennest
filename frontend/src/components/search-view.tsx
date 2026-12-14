@@ -302,7 +302,7 @@ export function SearchView({
           </form>
         </div>
         <div className="results-subline">
-          <span>Quoted monthly rent · Basis shown on every place</span>
+          <span>Monthly prices show what the rent covers</span>
           <Link href="/" className="text-link">
             Clear filters
           </Link>

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import in.opennest.common.RequestFailure;
 import in.opennest.identity.TrustBadge;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,6 +29,13 @@ class ListingStore {
     private final TransactionTemplate reads;
     private static final String JOIN = " from properties p join listing_owner_profiles o on o.id = p.owner_id ";
     private static final String SELECT = "select p.*, o.full_name, o.average_rating, o.review_count, o.broker_report_count";
+    private static final String EXTERNAL_SEARCH = """
+             from (select e.*, 'ACTIVE'::text as status, null::integer as monthly_rent, null::integer as bedrooms,
+                 null::bigint as total_rooms_available, null::integer as max_sharing_per_room,
+                 null::integer as male_rooms_available, null::integer as female_rooms_available, null::integer as shared_rooms_available,
+                 null::boolean as has_wifi, null::boolean as has_gym, null::boolean as has_swimming_pool
+                 from external_listing_posts e where e.published_at is not null) p
+            """;
 
     ListingStore(JdbcTemplate jdbc, PlatformTransactionManager manager) {
         this.jdbc = jdbc; named = new NamedParameterJdbcTemplate(jdbc);
@@ -135,6 +144,7 @@ class ListingStore {
     }
 
     Map<String, Object> page(ListingSearch search, UUID owner, ListingMedia media) {
+        if (search.includeExternal()) return mixedPage(search, media);
         var parameters = new LinkedHashMap<>(search.parameters());
         String where = search.where();
         if (owner != null) { where = (where.isEmpty() ? "" : where + " and ") + "p.owner_id = :owner"; parameters.put("owner", owner); }
@@ -144,6 +154,43 @@ class ListingStore {
         var ids = rows.stream().map(row -> (UUID) row.get("id")).toList();
         var images = images(ids);
         var items = rows.stream().map(row -> response(row, owner != null, images.getOrDefault((UUID) row.get("id"), List.of()), media)).toList();
+        return pageResponse(search, count, items);
+    }
+
+    private Map<String, Object> mixedPage(ListingSearch search, ListingMedia media) {
+        var parameters = new LinkedHashMap<>(search.parameters());
+        String filter = " where " + search.where();
+        String nativeMatches = JOIN + filter;
+        String externalMatches = EXTERNAL_SEARCH + filter;
+        long count = named.queryForObject("select (select count(*)" + nativeMatches + ") + (select count(*)" + externalMatches + ")",
+                parameters, Long.class);
+        parameters.put("limit", search.size());
+        parameters.put("offset", (long) search.page() * search.size());
+        String candidates = "select p.id, false as external, p.created_at, p.monthly_rent, p.total_rooms_available, p.location, o.average_rating" + nativeMatches
+                + " union all select p.id, true as external, p.published_at, p.monthly_rent, p.total_rooms_available, p.location, null::numeric" + externalMatches;
+        String order = search.order().replace("o.average_rating", "p.average_rating");
+        var page = named.queryForList("select p.id, p.external from (" + candidates + ") p order by " + order + ", p.external limit :limit offset :offset", parameters);
+        var externalIds = new ArrayList<UUID>();
+        var nativeIds = new ArrayList<UUID>();
+        page.forEach(row -> (Boolean.TRUE.equals(row.get("external")) ? externalIds : nativeIds).add((UUID) row.get("id")));
+        var photos = images(nativeIds);
+        var nativeRows = rowsById(SELECT + JOIN + "where p.id in (:ids)", nativeIds);
+        var externalRows = rowsById("select * from external_listing_posts where id in (:ids)", externalIds);
+        var items = page.stream().map(row -> {
+            var id = (UUID) row.get("id");
+            return Boolean.TRUE.equals(row.get("external")) ? ExternalListingStore.publicPost(externalRows.get(id))
+                    : response(nativeRows.get(id), false, photos.getOrDefault(id, List.of()), media);
+        }).toList();
+        return pageResponse(search, count, items);
+    }
+
+    private Map<UUID, Map<String, Object>> rowsById(String sql, List<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return named.queryForList(sql, Map.of("ids", ids)).stream()
+                .collect(Collectors.toMap(row -> (UUID) row.get("id"), Function.identity()));
+    }
+
+    Map<String, Object> pageResponse(ListingSearch search, long count, List<Map<String, Object>> items) {
         long pages = (count + search.size() - 1) / search.size();
         return Map.of("items", items, "page", search.page(), "size", search.size(), "totalElements", count, "totalPages", pages,
                 "hasNext", search.page() + 1L < pages, "hasPrevious", search.page() > 0 && pages > 0, "sort", search.sort());

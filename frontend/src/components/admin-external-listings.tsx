@@ -1,0 +1,216 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ApiError, errorMessage } from "@/lib/api";
+import { adminExternalListingSchema, pageSchema, type AdminExternalListing } from "@/lib/contracts";
+import { AuthGate } from "./auth";
+import { Notice } from "./common";
+import { useSession } from "./session";
+import { Button } from "./ui/button";
+
+const AreaMap = dynamic(() => import("./area-map"), {
+  loading: () => <p role="status">Loading map…</p>,
+});
+const endpoint = "/api/v1/admin/external-listings";
+const adminPageSchema = pageSchema(adminExternalListingSchema);
+type AdminPage = ReturnType<typeof adminPageSchema.parse>;
+
+export function AdminExternalListings() {
+  const { account } = useSession();
+  return (
+    <div className="container section">
+      <h1>External listings</h1>
+      <AuthGate>
+        {account?.isAdmin ? <ExternalListingsManager /> : <Notice error>Site administrator access is required.</Notice>}
+      </AuthGate>
+    </div>
+  );
+}
+
+function ExternalListingsManager() {
+  const { api } = useSession();
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [list, setList] = useState<AdminPage | null>(null);
+  const [listError, setListError] = useState("");
+  const [selected, setSelected] = useState<AdminExternalListing | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [failure, setFailure] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.request(`${endpoint}?page=${page}`, adminPageSchema, "GET", undefined, controller.signal)
+      .then((value) => {
+        if (controller.signal.aborted) return;
+        setList(value);
+        setListError("");
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setListError(errorMessage(error));
+      });
+    return () => controller.abort();
+  }, [api, page, revision]);
+
+  function choose(post: AdminExternalListing | null) {
+    setSelected(post);
+    setEditing(true);
+    setNotice("");
+    setFailure("");
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const kind = String(form.get("kind"));
+    const draft = {
+      sourceUrl: String(form.get("sourceUrl")).trim(), title: String(form.get("title")).trim(),
+      note: String(form.get("note")).trim(), city: String(form.get("city")).trim(), locality: String(form.get("locality")).trim(),
+      category: kind === "PG_HOSTEL" ? "PG_HOSTEL" : "FLAT", flatRentalMode: kind === "PG_HOSTEL" ? null : kind,
+      latitude: Number(form.get("latitude")), longitude: Number(form.get("longitude")),
+    };
+    setSaving(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const saved = await api.request(
+        selected ? `${endpoint}/${selected.id}` : endpoint, adminExternalListingSchema, selected ? "PATCH" : "POST",
+        selected ? { ...draft, version: selected.version } : draft,
+      );
+      setNotice(!selected ? "Draft saved. You can publish it when it is ready."
+        : saved.published ? "Listing is visible on the homepage and map." : "Listing is saved as a draft.");
+      if (!selected) setPage(0);
+      setSelected(saved);
+      setRevision((value) => value + 1);
+    } catch (error) {
+      setFailure(error instanceof ApiError && error.status === 400
+        ? "Check that the Housing.com URL is for an individual listing, matches the rental type, and that the map coordinates are valid."
+        : errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changePublication(post: AdminExternalListing) {
+    setSaving(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const saved = await api.request(`${endpoint}/${post.id}/publication`, adminExternalListingSchema, "PATCH", {
+        version: post.version, published: !post.published,
+      });
+      if (selected?.id === saved.id) setSelected(saved);
+      setNotice(saved.published ? "Listing is visible on the homepage and map." : "Listing unpublished.");
+      setRevision((value) => value + 1);
+    } catch (error) {
+      setFailure(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div><Button onClick={() => choose(null)} disabled={saving || (editing && !selected)}>Add listing</Button></div>
+      {notice && <div role="status"><Notice>{notice}</Notice></div>}
+      {failure && <Notice error>{failure}</Notice>}
+      {editing && <ExternalListingForm key={selected ? `${selected.id}:${selected.version}` : "new"} post={selected} saving={saving} save={save} />}
+      <section className="panel" aria-label="Saved external listings">
+        <h2>Saved listings</h2>
+        {listError && (
+          <Notice error>{listError} <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Retry</Button></Notice>
+        )}
+        {!list && !listError && <p role="status">Loading listings…</p>}
+        {list?.items.length === 0 && <p>No external listings on this page.</p>}
+        {list?.items.map((post) => (
+          <div key={post.id} className="listing-body">
+            <h3>{post.title}</h3>
+            <p>{post.locality}, {post.city} · {post.published ? "Published" : "Draft"}</p>
+            <div className="actions">
+              <Button type="button" variant="outline" onClick={() => choose(post)} disabled={saving}>Edit listing</Button>
+              <Button type="button" variant="outline" onClick={() => changePublication(post)} disabled={saving}>
+                {post.published ? "Unpublish" : "Publish draft"}
+              </Button>
+            </div>
+          </div>
+        ))}
+        {list && (list.hasPrevious || list.hasNext) && (
+          <div className="actions">
+            <Button variant="outline" disabled={saving || !list.hasPrevious} onClick={() => setPage((value) => value - 1)}>Previous page</Button>
+            <Button variant="outline" disabled={saving || !list.hasNext || (page + 1) * list.size > 10000} onClick={() => setPage((value) => value + 1)}>Next page</Button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ExternalListingForm({ post, saving, save }: {
+  post: AdminExternalListing | null;
+  saving: boolean;
+  save: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const [latitude, setLatitude] = useState(post ? String(post.publicLocation.latitude) : "");
+  const [longitude, setLongitude] = useState(post ? String(post.publicLocation.longitude) : "");
+  const [mapOpen, setMapOpen] = useState(false);
+  const setPoint = useCallback((point: { latitude: number; longitude: number }) => {
+    setLatitude(String(point.latitude));
+    setLongitude(String(point.longitude));
+  }, []);
+  const lat = Number(latitude), lng = Number(longitude);
+  const point = lat >= 6.5 && lat <= 37.5 && lng >= 68 && lng <= 97.5 ? { latitude: lat, longitude: lng } : undefined;
+  return (
+    <form onSubmit={save} className="panel stack">
+      <h2>{post ? `Edit ${post.title}` : "Add a Housing.com listing"}</h2>
+      <fieldset disabled={saving} className="form-grid">
+        <label className="field field-wide">
+          Housing.com listing URL
+          <input name="sourceUrl" type="url" maxLength={2048} required defaultValue={post?.sourceUrl} />
+        </label>
+        <label className="field">
+          Headline
+          <input name="title" maxLength={160} required defaultValue={post?.title} />
+        </label>
+        <label className="field">
+          Rental type
+          <select name="kind" defaultValue={post?.flatRentalMode ?? (post ? "PG_HOSTEL" : "ENTIRE_FLAT")}>
+            <option value="ENTIRE_FLAT">Whole flat</option>
+            <option value="ROOM">Room in a flat</option>
+            <option value="PG_HOSTEL">PG / Hostel</option>
+          </select>
+        </label>
+        <label className="field">
+          City
+          <input name="city" maxLength={120} required defaultValue={post?.city} />
+        </label>
+        <label className="field">
+          Locality
+          <input name="locality" maxLength={120} required defaultValue={post?.locality} />
+        </label>
+        <label className="field field-wide">
+          Your note (optional)
+          <textarea name="note" maxLength={1000} rows={3} defaultValue={post?.note} />
+        </label>
+        <label className="field">
+          Approximate latitude
+          <input name="latitude" type="number" min={6.5} max={37.5} step="0.000001" required value={latitude} onChange={(event) => setLatitude(event.target.value)} />
+        </label>
+        <label className="field">
+          Approximate longitude
+          <input name="longitude" type="number" min={68} max={97.5} step="0.000001" required value={longitude} onChange={(event) => setLongitude(event.target.value)} />
+        </label>
+        <div className="field-wide">
+          <Button type="button" variant="outline" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)}>
+            {mapOpen ? "Hide map" : "Choose area on map"}
+          </Button>
+          {mapOpen && <AreaMap onPoint={setPoint} point={point} pointHint="Choose the approximate locality. OpenNest shows an area around the point." />}
+        </div>
+        <div className="field-wide actions">
+          <Button type="submit">{post ? "Save changes" : "Save draft"}</Button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}
