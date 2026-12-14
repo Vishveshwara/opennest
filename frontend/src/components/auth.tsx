@@ -479,6 +479,7 @@ export function AccountView() {
         {account && (
           <section className="panel account-panel">
             <h2>{account.fullName}</h2>
+            {account.isAdmin && <p>Site administrator</p>}
             <TrustBadge value={account.trustBadge} />
             <dl className="detail-list">
               <div>
@@ -512,6 +513,11 @@ export function AccountView() {
                 Manage my listings
               </Link>
             </Button>
+            {account.isAdmin && (
+              <Button asChild variant="outline">
+                <Link href="/admin/external-listings">External listings</Link>
+              </Button>
+            )}
           </section>
         )}
       </AuthGate>

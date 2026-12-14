@@ -2,6 +2,7 @@
 
 - Status: Telegram Bot API sole authentication by maintainer decision 10 November 2026. Spring Security, private profiles, Redis sessions/CSRF/logout, transactional accounts, and trust rules implemented; disabled until explicitly configured.
 - Own users, provider identities, verified private contacts, account/profile authorization, and identity-owned listing_owner_profiles view.
+- Site admins are selected by backend configuration of account UUIDs and matching current Telegram verification. The admin boundary and private profile use the same check. Authorization stays out of the session and schema. [Setup](../../../../../../../docs/AUTHENTICATION.md#site-administrators).
 - Public contracts: CurrentAccount.id(), IdentityAccounts.hasVerifiedContact(UUID)/lockForListingMutation(UUID), TrustBadge.calculate. Only public common dependencies; no other module dependency. Entities/profiles/credentials remain internal.
 - V1/V2 mappings UserEntity/AuthIdentityEntity remain package-private, scalar references/generated timestamps; six total ORM mappings still 76 columns. V4 contact provenance and V5 login receipts are JDBC-owned; Flyway/Hibernate validate only.
 - internal.telegram creates anonymous original-session/realm/expected-contact challenges. Private Telegram self-contact checks precede six-digit HMAC-derived OTP delivery; only original-session CSRF completion signs in. No account/phone reserved at challenge creation.

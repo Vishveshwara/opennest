@@ -8,7 +8,7 @@
 
 # OpenNest Flyway migrations
 
-This checkout contains V1 through V11. The [schema contract](SCHEMA_CONTRACT.md) gives current totals. For hosted PostgreSQL, the [Supabase setup](DEPLOYMENT_SETUP.md#2-prepare-supabase-postgresql) covers the PostGIS schema, TLS, pooler and migration-role gate. The Phase 1 verification results below are historical.
+This checkout contains V1 through V12. The [schema contract](SCHEMA_CONTRACT.md) gives current totals. For hosted PostgreSQL, the [Supabase setup](DEPLOYMENT_SETUP.md#2-prepare-supabase-postgresql) covers the PostGIS schema, TLS, pooler and migration-role gate. The Phase 1 verification results below are historical.
 
 Phase 1.5 implements schema/indexes; Phase 1.6 adds [mappings/Hibernate validation](BACKEND_PERSISTENCE.md). Phase 1.7 adds [HTTP errors and restrictive security](BACKEND_HTTP_ERRORS.md), without changing V1/V2. Business services/endpoints and publication/quota transactions remain later work. The [schema contract](SCHEMA_CONTRACT.md) defines storage semantics; its service invariants are not database authorization.
 
@@ -29,6 +29,7 @@ The application includes one shared `classpath:db/migration` directory:
 | 9 | `V9__avif_listing_photos.sql` | Accept bounded AVIF media metadata |
 | 10 | `V10__avif_transport_capacity.sql` | Remove the AVIF product byte cap while retaining transport bounds |
 | 11 | `V11__permanent_listing_deletion.sql` | Retain listing identity and queue R2 object deletions |
+| 12 | `V12__external_listing_posts.sql` | Store external listing drafts, publication and approximate map areas |
 
 Each backend runs these exact resources against its configured database. The retired recruiter metadata table from V7 remains in the schema for migration compatibility. There are no environment-specific SQL branches, demo inserts, application fixtures, or row-level sandbox flags. PostGIS's reference data is extension infrastructure.
 

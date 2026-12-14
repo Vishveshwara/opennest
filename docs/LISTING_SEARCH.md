@@ -24,6 +24,12 @@ Blank text, duplicate scalar parameters, unknown parameters, invalid types/enums
 
 Explicit ENTIRE_FLAT combined with available-room, gender-room, or sharing filters is invalid. Without an explicit mode, those filters simply exclude ENTIRE_FLAT. Bedrooms/BHK apply to both flat modes and describe the entire flat's layout. For ENTIRE_FLAT, use status/wholeFlatAvailable for vacancy; totalRoomsAvailable is NULL, not zero or a bedroom count.
 
+## External posts
+
+The homepage requests `GET /api/v1/listings/search?includeExternal=true`. Server-side search combines published Housing.com posts and owner listings before counting, sorting and paginating. The homepage map uses the same returned page. External posts match city, locality, rental type and nearby-area filters. Rent, BHK, amenity and room-inventory filters exclude external posts because these fields are unknown. External posts appear after known values when sorted by rent, vacancy or owner rating. In newest order, their sort timestamp is when the post was published. A published external post appears in the default results and has no live vacancy signal.
+
+External cards show their source, title, note, locality and a link to Housing.com. Distance filters use the saved approximate cell center. The card has no OpenNest property detail, contact or review action. Clients that omit `includeExternal` continue to receive owner-listing results only.
+
 ## Pagination and ordering
 
 - `page` is zero-based, default 0; `size` defaults to 20 and must be 1..50. `page` must be an integer >= 0; `page * size` must be <= 10000. Reject larger offsets with 400 and ask the user to narrow filters.

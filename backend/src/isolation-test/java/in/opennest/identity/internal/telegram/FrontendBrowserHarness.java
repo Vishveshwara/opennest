@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Timeout(value = 10, unit = TimeUnit.MINUTES)
 class FrontendBrowserHarness {
+    private static final UUID ADMIN_ACCOUNT = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private final String primaryUi = "http://localhost:" + Integer.getInteger("opennest.frontend.primary-port", 3000);
     private final PostgreSQLContainer database = new PostgreSQLContainer(
             DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
@@ -68,6 +69,7 @@ class FrontendBrowserHarness {
         app = new SpringApplication(OpenNestApplication.class, BotConfiguration.class, FrontendStorageFixture.class)
                 .run(settings().entrySet().stream().map(entry -> "--" + entry.getKey() + "=" + entry.getValue()).toArray(String[]::new));
         seedPublicSearch();
+        seedAdmin();
         app.getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/telegram", this::telegram);
     }
 
@@ -195,6 +197,7 @@ class FrontendBrowserHarness {
         result.put("REDIS_PORT", redis.getMappedPort(6379).toString());
         result.put("REDIS_PASSWORD", "fabricated-browser-cache");
         result.put("OPENNEST_TELEGRAM_AUTH_ENABLED", "true");
+        result.put("OPENNEST_ADMIN_ACCOUNT_IDS", ADMIN_ACCOUNT.toString());
         result.put("OPENNEST_TELEGRAM_POLLING_ENABLED", "false");
         result.put("OPENNEST_STORAGE_ENABLED", "false");
         result.put("TELEGRAM_BOT_USERNAME", "OpenNestBrowserTestBot");
@@ -202,6 +205,17 @@ class FrontendBrowserHarness {
         result.put("TELEGRAM_WEBHOOK_SECRET", "fabricated-browser-webhook-secret-at-least-32");
         result.put("TELEGRAM_OTP_HMAC_KEY", "fabricated-browser-hmac-secret-at-least-32");
         return result;
+    }
+
+    private void seedAdmin() {
+        String phone = "+910000000003";
+        long sender = chats.incrementAndGet();
+        senders.put(phone, sender);
+        var jdbc = app.getBean(JdbcTemplate.class);
+        jdbc.update("insert into users(id,full_name,phone_number,phone_verified_at) values (?,?,?,statement_timestamp())",
+                ADMIN_ACCOUNT, "Fabricated admin", phone);
+        jdbc.update("insert into contact_verifications(id,user_id,phone_number,telegram_user_id,session_digest) values (?,?,?,?,?)",
+                UUID.randomUUID(), ADMIN_ACCOUNT, phone, sender, "a".repeat(64));
     }
 
     @TestConfiguration(proxyBeanMethods = false)

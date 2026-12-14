@@ -241,6 +241,88 @@ async function image(page: Page, width = 40, height = 40) {
   };
 }
 
+test("admin publishes and unpublishes a Housing.com post in homepage search and map", async ({ page, request }) => {
+  await signIn(page, request, "+910000000003");
+  await page.goto("/account");
+  await page.getByRole("link", { name: "External listings" }).click();
+  await page.getByRole("button", { name: "Add listing" }).click();
+  const title = "Fabricated Housing.com PG";
+  const source = "https://housing.com/paying-guests/99999999-fabricated-browser-post";
+  await page.getByLabel("Housing.com listing URL").fill(`${source}?tracking=sample`);
+  await page.getByLabel("Headline").fill(title);
+  await page.getByLabel("Rental type").selectOption("PG_HOSTEL");
+  await page.getByLabel("City", { exact: true }).fill("Map Test City");
+  await page.getByLabel("Locality", { exact: true }).fill("Map Test Area");
+  await page.getByLabel("Approximate latitude").fill("18.521234");
+  await page.getByLabel("Approximate longitude").fill("73.854321");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved. You can publish it when it is ready.")).toBeVisible();
+
+  const home = "/?city=Map%20Test%20City";
+  await page.goto(home);
+  await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
+  await page.goto("/admin/external-listings");
+  await page.getByRole("button", { name: "Edit listing" }).click();
+  const draftHeadline = "Fabricated unfinished headline";
+  const headline = page.getByLabel("Headline", { exact: true });
+  await headline.fill(draftHeadline);
+  await page.getByRole("button", { name: "Publish draft" }).click();
+  await expect(page.getByText("Listing is visible on the homepage and map.")).toBeVisible();
+  await expect(headline).toHaveValue(draftHeadline);
+
+  const otherTab = await page.context().newPage();
+  const competingHeadline = "Fabricated headline saved in another tab";
+  try {
+    await otherTab.goto("/admin/external-listings");
+    await otherTab.getByRole("button", { name: "Edit listing" }).click();
+    await otherTab.getByLabel("Headline", { exact: true }).fill(competingHeadline);
+    await otherTab.getByRole("button", { name: "Save changes" }).click();
+    await expect(otherTab.getByRole("region", { name: "Saved external listings" })
+      .getByRole("heading", { name: competingHeadline, exact: true })).toBeVisible();
+  } finally {
+    await otherTab.close();
+  }
+  let writes = 0;
+  page.on("request", (entry) => {
+    if (entry.method() === "PATCH" && entry.url().includes("/api/v1/admin/external-listings/")) writes++;
+  });
+  const save = page.getByRole("button", { name: "Save changes" });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Load current post" }).click();
+  const current = page.getByRole("complementary", { name: "Current saved post" });
+  await expect(current.getByText(competingHeadline, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Saved external listings" })
+    .getByRole("heading", { name: competingHeadline, exact: true })).toBeVisible();
+  await expect(headline).toHaveValue(draftHeadline);
+  expect(writes).toBe(1);
+  await save.click();
+  await expect(page.getByRole("region", { name: "Saved external listings" })
+    .getByRole("heading", { name: draftHeadline, exact: true })).toBeVisible();
+  await page.goto(home);
+  const card = page.locator(".listing-card").filter({ hasText: draftHeadline });
+  await expect(card.getByText("External listing · Housing.com")).toBeVisible();
+  await expect(card.getByRole("link", { name: "View on Housing.com" })).toHaveAttribute("href", source);
+  await expect(card.locator("img")).toHaveCount(0);
+
+  const webgl = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+  await page.getByRole("button", { name: "Map view" }).click();
+  if (webgl) {
+    await expect(page.getByText("Location map ready", { exact: true })).toBeVisible();
+    await page.locator(".area-map .maplibregl-marker").click();
+    await expect(card).toHaveClass(/listing-selected/);
+  } else {
+    await expect(page.getByText("Map unavailable", { exact: true })).toBeVisible();
+    await expect(card).toBeVisible();
+  }
+
+  await page.goto("/admin/external-listings");
+  await page.getByRole("button", { name: "Unpublish", exact: true }).click();
+  await expect(page.getByText("Listing unpublished.")).toBeVisible();
+  await page.goto(home);
+  await expect(page.getByRole("heading", { name: draftHeadline })).toHaveCount(0);
+});
+
 test("Telegram, all rental modes, direct uploads, publication, reveals, reviews, and pause", async ({
   page,
   request,
