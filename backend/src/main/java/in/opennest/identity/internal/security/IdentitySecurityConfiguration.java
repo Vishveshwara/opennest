@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 import in.opennest.common.HttpFailureResponse;
 import in.opennest.identity.internal.configuration.IdentitySettings;
+import in.opennest.identity.internal.persistence.AdminAccounts;
 import in.opennest.identity.internal.telegram.TelegramSettings;
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -75,7 +77,7 @@ class IdentitySecurityConfiguration {
      */
     @Bean SecurityFilterChain identitySecurity(HttpSecurity http, Environment environment, HttpFailureResponse errors,
             Clock clock, CorsConfigurationSource identityCors, org.springframework.beans.factory.ObjectProvider<TelegramSettings> telegramProvider,
-            HttpSessionSecurityContextRepository identityContexts) throws Exception {
+            HttpSessionSecurityContextRepository identityContexts, AdminAccounts admins) throws Exception {
         var corsFilter = new CorsFilter(identityCors);
         corsFilter.setCorsProcessor(new DefaultCorsProcessor() {
             @Override protected void rejectRequest(ServerHttpResponse response) throws java.io.IOException {
@@ -100,6 +102,12 @@ class IdentitySecurityConfiguration {
                         "/api/v1/listings/*/images/presign", "/api/v1/listings/*/images/complete").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/listings/*/inventory").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/listings/*", "/api/v1/listings/*/images/*").authenticated()
+                .requestMatchers("/api/v1/admin/**").access((authentication, context) -> {
+                    var caller = authentication.get();
+                    return new AuthorizationDecision(caller.isAuthenticated()
+                            && caller.getPrincipal() instanceof SessionPrincipal principal
+                            && admins.includes(principal.userId()));
+                })
                 .anyRequest().denyAll())
                 .formLogin(AbstractHttpConfigurer::disable).httpBasic(AbstractHttpConfigurer::disable)
                 .requestCache(cache -> cache.requestCache(new NullRequestCache())).cors(AbstractHttpConfigurer::disable)

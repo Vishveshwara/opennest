@@ -8,10 +8,10 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.util.MultiValueMap;
 
-record ListingSearch(String where, Map<String, Object> parameters, String order, String sort, int page, int size) {
+record ListingSearch(String where, Map<String, Object> parameters, String order, String sort, int page, int size, boolean includeExternal) {
     private static final Set<String> KEYS = Set.of("city", "locality", "category", "flatRentalMode", "status", "minRent", "maxRent",
             "minBedrooms", "maxBedrooms", "minTotalRooms", "maxTotalRooms", "genderRoomAvailable", "maxSharingPerRoom",
-            "hasWifi", "hasGym", "hasSwimmingPool", "lat", "lng", "radiusKm", "page", "size", "sort");
+            "hasWifi", "hasGym", "hasSwimmingPool", "lat", "lng", "radiusKm", "page", "size", "sort", "includeExternal");
 
     static ListingSearch parse(MultiValueMap<String, String> input, boolean mine) {
         input.forEach((key, values) -> ListingInput.require((mine ? Set.of("page", "size", "status") : KEYS).contains(key)
@@ -24,7 +24,9 @@ record ListingSearch(String where, Map<String, Object> parameters, String order,
         String status = input.getFirst("status");
         if (!mine || status != null) equal(clauses, parameters, "status", "p.status",
                 enumValue(status == null ? "ACTIVE" : status, mine ? Set.of("ACTIVE", "FULL_OCCUPIED", "PAUSED") : Set.of("ACTIVE", "FULL_OCCUPIED")));
-        if (mine) return new ListingSearch(String.join(" and ", clauses), parameters, "p.created_at desc, p.id asc", "NEWEST", page, size);
+        if (mine) return new ListingSearch(String.join(" and ", clauses), parameters, "p.created_at desc, p.id asc", "NEWEST", page, size, false);
+        boolean includeExternal = input.containsKey("includeExternal")
+                && Boolean.parseBoolean(enumValue(input.getFirst("includeExternal"), Set.of("true", "false")));
         for (String name : List.of("city", "locality")) {
             String value = input.getFirst(name);
             if (value != null) {
@@ -82,13 +84,13 @@ record ListingSearch(String where, Map<String, Object> parameters, String order,
         String order = switch (sort) {
             case "NEWEST" -> "p.created_at desc";
             case "RENT_ASC" -> "p.monthly_rent asc";
-            case "RENT_DESC" -> "p.monthly_rent desc";
+            case "RENT_DESC" -> "p.monthly_rent desc nulls last";
             case "ROOMS_DESC" -> "p.total_rooms_available desc nulls last";
             case "RATING_DESC" -> "o.average_rating desc nulls last";
             case "DISTANCE_ASC" -> { ListingInput.require(geo); yield "ST_Distance(p.location, " + point + ") asc"; }
             default -> throw ListingInput.invalid();
         };
-        return new ListingSearch(String.join(" and ", clauses), parameters, order + ", p.id asc", sort, page, size);
+        return new ListingSearch(String.join(" and ", clauses), parameters, order + ", p.id asc", sort, page, size, includeExternal);
     }
 
     private static void range(MultiValueMap<String, String> input, List<String> clauses, Map<String, Object> parameters, String suffix, String column, long max) {

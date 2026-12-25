@@ -55,7 +55,7 @@ Expect two healthy services, a PostGIS version string and `PONG`. Substitute you
 
 ## 3. Start the API in Docker
 
-The [checked-in Compose file](../docker-compose.yml) defines datastores. This PowerShell snippet supplies an additional `api` service to Compose on standard input. It uses the same [Dockerfile](../backend/Dockerfile) and repository-root build context as Render, but joins the local primary network. Keep this PowerShell terminal open for the stop commands.
+The [checked-in Compose file](../docker-compose.yml) defines datastores. This PowerShell snippet supplies an additional `api` service to Compose on standard input. It builds the [backend Dockerfile](../backend/Dockerfile) from the repository root and joins the local primary network. Keep this PowerShell terminal open for the stop commands.
 
 ```powershell
 $localApi = @'
@@ -105,7 +105,7 @@ docker compose exec -T postgres psql -U opennest -d opennest -Atc 'SELECT max(ve
 curl.exe -s -o NUL -w '%{http_code}' http://localhost:8080/api/v1/listings/mine
 ```
 
-Expect HTTP 200, `no-store`, page 0, size 1, latest version 11 on this checkout, and 401 on the anonymous owner request. An empty primary database returns zero listings. Omitting the city searches nationwide. The backend also validates the mapped schema at startup.
+Expect HTTP 200, `no-store`, page 0, size 1, latest version 12 on this checkout, and 401 on the anonymous owner request. An empty primary database returns zero listings. Omitting the city searches nationwide. The backend also validates the mapped schema at startup.
 
 On 19 November 2026 these checks passed on Windows with Docker Desktop's Linux x86-64 engine, an isolated Compose project, fresh volumes and alternate published database ports. Both PostGIS instances answered, both Redis instances returned `PONG`, and the Next.js home page loaded against the containerized API.
 
@@ -132,6 +132,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-local.ps1 -B
 ```
 
 The setup helper reads the token privately, checks the bot and current webhook state, and enables development polling. The launcher loads the private root `.env` into its own process. Confirm `OPENNEST_ENVIRONMENT=DEVELOPMENT`, `OPENNEST_DATA_MODE=PRIMARY` and host-reachable store ports before starting it. In the browser request a challenge, share your own +91 contact in private chat and enter the OTP in the initiating browser. For new users complete the name prompt. Check your private profile, log out and verify the owner route requires login again. Keep tokens, OTPs, contacts and cookies out of test evidence. [Telegram setup](TELEGRAM_HANDOFF.md) · [Postman walkthrough](POSTMAN_API_GUIDE.md)
+
+For an admin access check, put the local verified account UUID in `OPENNEST_ADMIN_ACCOUNT_IDS` in the private `.env` and restart the backend. The account page should display **Site administrator** after sign-in. Check a regular account in a separate browser session. Use UUIDs from the local database only. [Administrator setup](AUTHENTICATION.md#site-administrators)
 
 **Photos and maps.** The Docker browsing recipe disables storage. The browser acceptance suite below tests conversion, signed uploads and finalization using controlled storage. For a live-provider check, use the host launcher with dedicated development R2 buckets/credentials and exact localhost CORS. An optional browser-restricted MapTiler key belongs in the frontend environment. [R2 setup](LISTINGS_HANDOFF.md) · [Map and LAN verification](PHASE5_HANDOFF.md)
 
@@ -187,4 +189,4 @@ Omitting `--volumes` preserves named volumes for the next run. Do not delete a v
 | Login or upload unavailable | The browsing recipe explicitly turns these off. Use the controlled browser suite or the development-provider setup above. |
 | Browser harness cannot start a server | Free port 3000, install Chromium, then build the frontend before running the harness. |
 
-For a hosted rehearsal, switch to the [Render, Supabase and Vercel deployment guide](DEPLOYMENT_SETUP.md).
+See the [deployment stack](DEPLOYMENT_STACK.md) for current hosting and the [Render rehearsal guide](DEPLOYMENT_SETUP.md) for the earlier hosting plan.

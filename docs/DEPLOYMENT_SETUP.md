@@ -1,6 +1,6 @@
-# Deploy OpenNest on Render, Supabase and Vercel
+# Rehearse OpenNest deployment on Render, Supabase and Vercel
 
-This runbook starts with a gated rehearsal using an empty Supabase project and ends with the checks for promoting a production release. Use fabricated data for the rehearsal. The hosting targets are selected. A successful local build does not establish that any hosted service, domain or credential is ready.
+This runbook covers a Render rehearsal using an empty Supabase project and fabricated data. The live backend runs on an Oracle Cloud VM. For the VM's admin environment setting, follow the [administrator setup](AUTHENTICATION.md#site-administrators). See the [deployment stack](DEPLOYMENT_STACK.md) for the current hosting status.
 
 ## 1. Choose the revision and origins
 
@@ -41,7 +41,7 @@ This runbook starts with a gated rehearsal using an empty Supabase project and e
 The login in step 4 can create and alter the objects it owns. Use it only for the disposable rehearsal. For production, create two dedicated logins. Give the migration login ownership of the application objects. Give the runtime login `CONNECT` on the database, `USAGE` on `public`, read access to the Flyway history and owner projection, and the table privileges required by enabled operations. Keep schema creation, object ownership and membership of the migration role out of the runtime login.
 
 1. Before starting the public service, use a private release runner to apply the exact revision's [Flyway resources](../backend/src/main/resources/db/migration), including the per-script `.sql.conf` files, with the migration login. For a fresh rehearsal you can start a separate copy of the backend on a private network with its port unpublished and provider features disabled. Startup runs Flyway and Hibernate. Check the history query in step 4 of this guide, then stop that copy. Use a separately reviewed migration job for subsequent live releases. OpenNest supplies neither a migration-only command nor separate startup credentials. It rejects direct `SPRING_DATASOURCE_*`, `SPRING_FLYWAY_*` and ORM overrides. [Backend configuration](BACKEND_CONFIGURATION.md)
-2. After migration, grant the runtime login access to the application objects as their owner. For example, `GRANT SELECT ON public.flyway_schema_history, public.listing_owner_profiles TO opennest_runtime` covers history validation and the public owner view. Review application-table grants for the release, including inserts into `listing_records` by the V11 trigger and writes to the object deletion queue. Avoid schema-wide grants on Supabase-managed objects.
+2. After migration, grant the runtime login access to the application objects as their owner. For example, `GRANT SELECT ON public.flyway_schema_history, public.listing_owner_profiles TO opennest_runtime` covers history validation and the public owner view. Review application-table grants for the release, including inserts into `listing_records` by the V11 trigger and writes to the object deletion queue. V12 external posts require `SELECT`, `INSERT` and `UPDATE` on `public.external_listing_posts`. Avoid schema-wide grants on Supabase-managed objects.
 3. Connect as the runtime login and run the following query. Expect `false`, `true`, `false` in that order. Review inherited and PUBLIC privileges if the answer differs. On Render, use only this login's project-suffixed username and password. Verify startup, authenticated writes, search, image finalization and cleanup on the protected rehearsal before admitting real data.
 
    ```sql
@@ -84,6 +84,7 @@ Under **Environment → Secret Files**, add `supabase-ca.crt` with the PEM certi
 | `DB_SSL_ROOT_CERT` | `/etc/secrets/supabase-ca.crt` enables pgJDBC `verify-full` for runtime and migration connections |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER`, `REDIS_PASSWORD` | The four authenticated private Key Value fields from step 3 |
 | `OPENNEST_TELEGRAM_AUTH_ENABLED`, `OPENNEST_STORAGE_ENABLED` | Start with both `false` for the browsing check. Step 6 enables each integration separately. |
+| `OPENNEST_ADMIN_ACCOUNT_IDS` | Optional comma-separated UUIDs of verified OpenNest accounts in this deployment. Leave empty to grant nobody site admin access. See [administrator setup](AUTHENTICATION.md#site-administrators). |
 | `OPENNEST_TELEGRAM_POLLING_ENABLED`, `OPENNEST_DEVELOPMENT_AUTH` | `false` |
 
 Current deployments can keep explicit `OPENNEST_DATA_MODE=PRIMARY` and `OPENNEST_UI_MODE=PRIMARY`. Remove retired sandbox credentials and any enabled persona, reset, or telemetry flags from the environment. Keep `OPENNEST_DEV_LAN_ORIGINS` local. Use the secret fields for each service individually. Avoid copying a local `.env` or pasting connection URLs into a hostname field.
@@ -99,7 +100,7 @@ $search.Content | ConvertFrom-Json | Select-Object page, size, totalElements, it
 curl.exe -s -o NUL -w '%{http_code}' "$apiOrigin/api/v1/listings/mine"
 ```
 
-Expect 200, `no-store` and a paginated result from the first request, and 401 from the anonymous owner request. An empty database returns empty `items`. Verify the migration history in the Supabase SQL Editor. Look for successful versioned rows through 11 for this checkout.
+Expect 200, `no-store` and a paginated result from the first request, and 401 from the anonymous owner request. An empty database returns empty `items`. Verify the migration history in the Supabase SQL Editor. Look for successful versioned rows through 12 for this checkout.
 
 ```sql
 SELECT version, description, success

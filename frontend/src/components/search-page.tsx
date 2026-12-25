@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { errorMessage, readApi } from "@/lib/api";
+import { ApiError, errorMessage, readApi } from "@/lib/api";
 import { getConfig } from "@/lib/config";
-import { listingSchema, pageSchema, type ListingPage } from "@/lib/contracts";
+import { browseListingSchema, pageSchema, type BrowseListingPage } from "@/lib/contracts";
 import {
   parseSearch,
   searchFormKey,
@@ -9,7 +9,7 @@ import {
   searchParamsObject,
 } from "@/lib/search";
 import { Pagination } from "./common";
-import { ListingCard } from "./listing-card";
+import { ExternalListingCard, ListingCard } from "./listing-card";
 import { SearchListing, SearchView } from "./search-view";
 
 export type SearchPageProps = {
@@ -39,15 +39,15 @@ export async function SearchPage({ searchParams }: SearchPageProps) {
   }
   if (native) redirect(`${path}?${query}`);
 
-  let result: ListingPage | null = null;
+  let result: BrowseListingPage | null = null;
   let message: string | undefined;
   try {
-    result = await readApi(
-      config.apiOrigin,
-      `/api/v1/listings/search?${query}`,
-      pageSchema(listingSchema),
-      { credentials: "omit" },
-    );
+    const search = (suffix = "") => readApi(config.apiOrigin, `/api/v1/listings/search?${query}${suffix}`,
+      pageSchema(browseListingSchema), { credentials: "omit" });
+    result = await search("&includeExternal=true").catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 400) return search();
+      throw error;
+    });
   } catch (error) {
     message = errorMessage(error);
   }
@@ -74,7 +74,7 @@ export async function SearchPage({ searchParams }: SearchPageProps) {
     >
       {result?.items.map((listing) => (
         <SearchListing key={listing.id} id={listing.id}>
-          <ListingCard listing={listing} />
+          {"source" in listing ? <ExternalListingCard listing={listing} /> : <ListingCard listing={listing} />}
         </SearchListing>
       ))}
     </SearchView>

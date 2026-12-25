@@ -16,8 +16,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class AccountStore {
     @PersistenceContext private EntityManager entityManager;
     private final TransactionTemplate readTransaction;
+    private final AdminAccounts admins;
 
-    public AccountStore(PlatformTransactionManager manager) {
+    public AccountStore(PlatformTransactionManager manager, AdminAccounts admins) {
+        this.admins = admins;
         readTransaction = new TransactionTemplate(manager);
         readTransaction.setReadOnly(true);
     }
@@ -50,7 +52,7 @@ public class AccountStore {
         return transact(readTransaction, () -> {
             var user = user(id);
             if (user == null) throw new RequestFailure(RequestFailure.Kind.UNAUTHENTICATED);
-            return new AccountProfile(user.id, user.fullName, user.role.name(), user.phoneNumber, verified(user),
+            return new AccountProfile(user.id, user.fullName, user.role.name(), admins.includes(user.id), user.phoneNumber, verified(user),
                     user.averageRating, user.reviewCount, user.brokerReportCount,
                     TrustBadge.calculate(user.averageRating, user.reviewCount, user.brokerReportCount));
         });

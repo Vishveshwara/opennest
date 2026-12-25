@@ -175,6 +175,7 @@ class TelegramContactIT {
     }
     private static final String LOGIN = "/api/v1/auth/telegram/challenges";
     private static final String ISSUER = "https://telegram.org";
+    private static final UUID ADMIN_ACCOUNT = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private final List<ConfigurableApplicationContext> apps = new ArrayList<>();
     private final List<PostgreSQLContainer> databases = new ArrayList<>();
     private final List<GenericContainer<?>> stores = new ArrayList<>();
@@ -203,6 +204,129 @@ class TelegramContactIT {
         apps.reversed().forEach(ConfigurableApplicationContext::close);
         stores.reversed().forEach(GenericContainer::close);
         databases.reversed().forEach(PostgreSQLContainer::close);
+    }
+
+    @Test void adminAccessRequiresAnAllowlistedVerifiedTelegramAccountAndCsrf() throws Exception {
+        String path = "/api/v1/admin/probe";
+        var admin = new Browser(0);
+        assertThat(admin.send("GET", path, null, false).statusCode()).isEqualTo(401);
+
+        String number = phone();
+        long chat = chats.incrementAndGet();
+        jdbc(0).update("insert into users(id,full_name,phone_number,phone_verified_at) values (?,?,?,statement_timestamp())",
+                ADMIN_ACCOUNT, "Fabricated admin", number);
+        jdbc(0).update("insert into contact_verifications(id,user_id,phone_number,telegram_user_id,session_digest) values (?,?,?,?,?)",
+                UUID.randomUUID(), ADMIN_ACCOUNT, number, chat, contacts().session("fabricated-admin-session"));
+        var flow = ready(admin, number, chat);
+        finishLogin(admin, flow);
+        assertThat(admin.account()).isEqualTo(ADMIN_ACCOUNT);
+        assertThat(admin.isAdmin()).isTrue();
+        assertThat(admin.send("POST", path, null, false).statusCode()).isEqualTo(403);
+        assertThat(admin.send("POST", path, null, true).statusCode()).isEqualTo(404);
+
+        var ordinary = loginBrowser();
+        assertThat(ordinary.isAdmin()).isFalse();
+        assertThat(ordinary.send("POST", path, null, true).statusCode()).isEqualTo(403);
+
+        externalListingLifecycle(admin, ordinary);
+
+        jdbc(0).update("delete from contact_verifications where user_id=?", ADMIN_ACCOUNT);
+        assertThat(admin.isAdmin()).isFalse();
+        assertThat(admin.send("POST", path, null, true).statusCode()).isEqualTo(403);
+    }
+
+    private void externalListingLifecycle(Browser admin, Browser ordinary) throws Exception {
+        String endpoint = "/api/v1/admin/external-listings";
+        var draft = """
+                {"sourceUrl":"https://www.housing.com/paying-guests/99999999-fabricated-post?tracking=sample",
+                 "title":"Fabricated external accommodation","note":"A short original note","category":"PG_HOSTEL",
+                 "flatRentalMode":null,"city":"Map Test City","locality":"Map Test Area","latitude":18.521234,"longitude":73.854321}
+                """;
+        String search = "/api/v1/listings/search?includeExternal=true&city=map%20test%20city&category=PG_HOSTEL";
+        var anonymous = new Browser(0);
+        assertThat(anonymous.send("GET", endpoint, null, false).statusCode()).isEqualTo(401);
+        assertThat(ordinary.send("POST", endpoint, draft, true).statusCode()).isEqualTo(403);
+        assertThat(admin.send("POST", endpoint, draft, false).statusCode()).isEqualTo(403);
+        for (String invalid : List.of("housing.com.example.invalid", "housing.com@example.invalid", "housing.com:443")) {
+            assertThat(admin.send("POST", endpoint, draft.replace("www.housing.com", invalid), true).statusCode()).isEqualTo(400);
+        }
+        for (String invalid : List.of("\"bedrooms\":0", "\"monthlyRent\":0", "\"monthlyRent\":2.5", "\"hasWifi\":\"false\"")) {
+            assertThat(admin.send("POST", endpoint, draft.replace("{", "{" + invalid + ","), true).statusCode()).isEqualTo(400);
+        }
+        var created = listingJson(admin.send("POST", endpoint, draft, true), 201);
+        String id = created.get("id").asString();
+        assertThat(created.get("published").asBoolean()).isFalse();
+        assertThat(created.get("sourceUrl").asString()).isEqualTo("https://housing.com/paying-guests/99999999-fabricated-post");
+        assertThat(created.get("publicLocation").get("latitude").asDouble()).isEqualTo(18.53);
+        assertThat(created.get("publicLocation").get("longitude").asDouble()).isEqualTo(73.85);
+        assertThat(listingJson(anonymous.send("GET", search, null, false), 200).get("totalElements").asInt()).isZero();
+        assertThat(admin.send("POST", endpoint, draft.replace("fabricated-post", "other-slug"), true).statusCode()).isEqualTo(409);
+
+        String missing = endpoint + "/" + UUID.randomUUID();
+        String edit = draft.replace("A short original note", "Updated note")
+                .replace("{", "{\"version\":1,\"monthlyRent\":8500,\"hasWifi\":true,\"hasGym\":false,\"hasSwimmingPool\":true,");
+        assertThat(admin.send("GET", missing, null, false).statusCode()).isEqualTo(404);
+        assertThat(admin.send("PATCH", missing, edit, true).statusCode()).isEqualTo(404);
+        assertThat(admin.send("PATCH", missing + "/publication", "{\"published\":true,\"version\":0}", true).statusCode()).isEqualTo(404);
+        assertThat(ordinary.send("GET", endpoint + "/" + id, null, false).statusCode()).isEqualTo(403);
+
+        var nativePost = listingJson(ordinary.send("POST", "/api/v1/listings", pgDraft().replace("Pune", "Map Test City"), true), 201);
+        UUID nativeId = UUID.fromString(nativePost.get("id").asString());
+        jdbc(0).update("update properties set status='ACTIVE' where id=?", nativeId);
+        String publication = endpoint + "/" + id + "/publication";
+        var published = listingJson(admin.send("PATCH", publication, "{\"published\":true,\"version\":0}", true), 200);
+        assertThat(published.get("published").asBoolean()).isTrue();
+        assertThat(admin.send("PATCH", publication, "{\"published\":false,\"version\":0}", true).statusCode()).isEqualTo(409);
+        var mixed = listingJson(anonymous.send("GET", search + "&size=1", null, false), 200);
+        assertThat(mixed.get("totalElements").asInt()).isEqualTo(2);
+        var external = mixed.get("items").get(0);
+        assertThat(external.get("id").asString()).isEqualTo(id);
+        assertThat(external.get("source").asString()).isEqualTo("HOUSING_COM");
+        assertThat(external.propertyNames()).doesNotContain("owner", "images", "version", "latitude");
+        assertThat(external.get("monthlyRent").isNull()).isTrue();
+        assertThat(external.get("publicLocation")).isEqualTo(created.get("publicLocation"));
+        assertThat(listingJson(anonymous.send("GET", search + "&page=1&size=1", null, false), 200)
+                .get("items").get(0).get("id").asString()).isEqualTo(nativeId.toString());
+        var nearby = listingJson(anonymous.send("GET", search + "&lat=18.53&lng=73.85&radiusKm=2&sort=DISTANCE_ASC", null, false), 200);
+        assertThat(nearby.get("items").get(0).get("id").asString()).isEqualTo(id);
+        assertThat(listingJson(anonymous.send("GET", search + "&lat=19.08&lng=72.88&radiusKm=2", null, false), 200)
+                .get("totalElements").asInt()).isZero();
+        for (String filter : List.of("&maxRent=6000", "&hasWifi=false", "&minTotalRooms=1")) {
+            assertThat(listingJson(anonymous.send("GET", search + filter, null, false), 200).get("totalElements").asInt()).isEqualTo(1);
+        }
+        assertThat(listingJson(anonymous.send("GET", search + "&sort=RENT_DESC", null, false), 200)
+                .get("items").get(0).get("id").asString()).isEqualTo(nativeId.toString());
+        assertThat(listingJson(anonymous.send("GET", search.replace("includeExternal=true", "includeExternal=false"), null, false), 200)
+                .get("totalElements").asInt()).isEqualTo(1);
+        var edited = listingJson(admin.send("PATCH", endpoint + "/" + id, edit, true), 200);
+        assertThat(edited.get("note").asString()).isEqualTo("Updated note");
+        var filtered = listingJson(anonymous.send("GET", search
+                + "&minRent=8500&maxRent=8500&hasWifi=true&hasGym=false&hasSwimmingPool=true", null, false), 200);
+        assertThat(filtered.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(filtered.get("items").get(0).get("id").asString()).isEqualTo(id);
+        assertThat(filtered.get("items").get(0).get("rentBasis").asString()).isEqualTo("PER_PERSON");
+        assertThat(listingJson(anonymous.send("GET", search + "&sort=RENT_DESC&size=1", null, false), 200)
+                .get("items").get(0).get("id").asString()).isEqualTo(id);
+        assertThat(edited.get("published").asBoolean()).isTrue();
+        assertThat(admin.send("PATCH", endpoint + "/" + id, edit, true).statusCode()).isEqualTo(409);
+        var current = admin.send("GET", endpoint + "/" + id, null, false);
+        assertThat(current.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(listingJson(current, 200)).isEqualTo(edited);
+        assertThat(admin.send("PATCH", publication, "{\"published\":false,\"version\":2}", true).statusCode()).isEqualTo(200);
+        assertThat(listingJson(anonymous.send("GET", search, null, false), 200).get("totalElements").asInt()).isEqualTo(1);
+        var flat = draft.replace("paying-guests/", "rent/").replace("PG_HOSTEL", "FLAT")
+                .replace("\"flatRentalMode\":null", "\"flatRentalMode\":\"ROOM\",\"bedrooms\":0,\"monthlyRent\":7000,\"hasGym\":false");
+        assertThat(admin.send("POST", endpoint, flat.replace("\"bedrooms\":0", "\"bedrooms\":-1"), true).statusCode()).isEqualTo(400);
+        String flatId = listingJson(admin.send("POST", endpoint, flat, true), 201).get("id").asString();
+        var flatPublication = endpoint + "/" + flatId + "/publication";
+        assertThat(admin.send("PATCH", flatPublication, "{\"published\":true,\"version\":0}", true).statusCode()).isEqualTo(200);
+        var flats = search.replace("PG_HOSTEL", "FLAT");
+        var studio = listingJson(anonymous.send("GET", flats + "&minBedrooms=0&maxBedrooms=0&hasGym=false&maxRent=7000", null, false), 200);
+        assertThat(studio.get("items").get(0).get("rentBasis").asString()).isEqualTo("PER_ROOM");
+        for (String filter : List.of("&minBedrooms=1", "&maxRent=6999", "&hasWifi=false", "&hasGym=true", "&minTotalRooms=0")) {
+            assertThat(listingJson(anonymous.send("GET", flats + filter, null, false), 200).get("totalElements").asInt()).isZero();
+        }
+        assertThat(admin.send("PATCH", flatPublication, "{\"published\":false,\"version\":1}", true).statusCode()).isEqualTo(200);
     }
 
     @Test void anonymousBrowserCompletesLoginAndPublicationRetainsImageChecks() throws Exception {
@@ -876,12 +1000,13 @@ class TelegramContactIT {
         return flow;
     }
     private Flow ready(Browser browser) throws Exception {
-        String number = phone();
+        return ready(browser, phone(), chats.incrementAndGet());
+    }
+    private Flow ready(Browser browser, String number, long chat) throws Exception {
         var created = browser.send("POST", LOGIN, json.writeValueAsString(Map.of("phoneNumber", number)), true);
         assertThat(created.statusCode()).isEqualTo(200);
         var response = json.readTree(created.body());
         UUID id = UUID.fromString(response.get("challengeId").asString());
-        long chat = chats.incrementAndGet();
         clearBudget(browser.target, chat);
         var receiver = apps.get(browser.target).getBean(TelegramUpdates.class);
         receiver.accept(start(chat, response.get("botUrl").asString().split("start=")[1]));
@@ -898,11 +1023,13 @@ class TelegramContactIT {
     private Browser loginBrowser() throws Exception { return loginBrowser(0); }
     private Browser loginBrowser(int target) throws Exception {
         var browser = new Browser(target);
-        var flow = ready(browser);
-        String code = apps.get(target).getBean(ControlledTelegram.class).codes.get(flow.chat());
+        finishLogin(browser, ready(browser));
+        return browser;
+    }
+    private void finishLogin(Browser browser, Flow flow) throws Exception {
+        String code = apps.get(browser.target).getBean(ControlledTelegram.class).codes.get(flow.chat());
         assertThat(browser.send("POST", LOGIN + "/" + flow.id() + "/complete", json.writeValueAsString(Map.of("code", code, "fullName", "Fabricated member")), true).statusCode()).isEqualTo(200);
         browser.refreshCsrf();
-        return browser;
     }
     private record Flow(UUID id, UUID owner, String session, String phone, long chat) {
         @Override public String toString() { return "Flow[private]"; }
@@ -977,9 +1104,13 @@ class TelegramContactIT {
             csrf = json.readTree(response.body()).get("token").asString();
         }
         UUID account() throws Exception {
+            return UUID.fromString(profile().get("id").asString());
+        }
+        boolean isAdmin() throws Exception { return profile().get("isAdmin").asBoolean(); }
+        JsonNode profile() throws Exception {
             var response = send("GET", "/api/v1/users/me", null, false);
             assertThat(response.statusCode()).isEqualTo(200);
-            return UUID.fromString(json.readTree(response.body()).get("id").asString());
+            return json.readTree(response.body());
         }
         HttpResponse<String> send(String method, String path, String body, boolean token) throws Exception {
             var request = HttpRequest.newBuilder(URI.create(origin(target) + path));
@@ -997,6 +1128,7 @@ class TelegramContactIT {
     private Map<String, String> settings(int target) {
         return Map.ofEntries(Map.entry("server.port", "0"), Map.entry("server.address", "127.0.0.1"), Map.entry("OPENNEST_ENVIRONMENT", target == 0 ? "PRODUCTION" : "DEVELOPMENT"),
                 Map.entry("OPENNEST_BACKEND_ORIGIN", "https://api.opennest.example.invalid"), Map.entry("OPENNEST_FRONTEND_ORIGIN", "https://opennest.example.invalid"),
+                Map.entry("OPENNEST_ADMIN_ACCOUNT_IDS", target == 0 ? ADMIN_ACCOUNT.toString() : ""),
                 Map.entry("DB_HOST", databases.get(target).getHost()), Map.entry("DB_PORT", databases.get(target).getMappedPort(5432).toString()),
                 Map.entry("DB_NAME", databases.get(target).getDatabaseName()), Map.entry("DB_USER", databases.get(target).getUsername()), Map.entry("DB_PASSWORD", databases.get(target).getPassword()),
                 Map.entry("REDIS_HOST", stores.get(target).getHost()), Map.entry("REDIS_PORT", stores.get(target).getMappedPort(6379).toString()), Map.entry("REDIS_PASSWORD", "fabricated-telegram-cache-" + target),

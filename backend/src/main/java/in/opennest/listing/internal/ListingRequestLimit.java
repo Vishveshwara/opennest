@@ -37,12 +37,13 @@ class ListingRequestLimit extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws IOException, ServletException {
         String path = new UrlPathHelper().getPathWithinApplication(request);
         boolean interaction = path.startsWith("/api/v1/interactions/");
-        if (!interaction && !path.equals("/api/v1/listings") && !path.startsWith("/api/v1/listings/")) {
+        boolean external = path.equals("/api/v1/admin/external-listings") || path.startsWith("/api/v1/admin/external-listings/");
+        if (!interaction && !external && !path.equals("/api/v1/listings") && !path.startsWith("/api/v1/listings/")) {
             chain.doFilter(request, response); return;
         }
         if (!processor.processRequest(cors.getCorsConfiguration(request), request, response) || CorsUtils.isPreFlightRequest(request)) return;
         if (!java.util.Set.of("POST", "PATCH").contains(request.getMethod())) { chain.doFilter(request, response); return; }
-        int limit = interaction ? 8192 : 32768;
+        int limit = interaction || external ? 8192 : 32768;
         if (request.getContentLengthLong() > limit) { errors.write(response, 413); return; }
         var body = request.getInputStream().readNBytes(limit + 1);
         if (body.length > limit) { errors.write(response, 413); return; }

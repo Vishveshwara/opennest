@@ -32,6 +32,16 @@ Publication still requires verified +91 contact, required validated images, owne
 
 Production requires secret-authenticated HTTPS webhooks. Explicit development polling uses one leased consumer and persisted offsets; it refuses an existing webhook and is forbidden in production. Console OTP, password, Basic, automatic webhook login, WhatsApp, SMS, and paid Gateway fallbacks are unavailable. Provider/dependency outages fail closed with fixed safe errors.
 
+### Site administrators
+
+`OPENNEST_ADMIN_ACCOUNT_IDS` is a server-only, comma-separated list of OpenNest account UUIDs. It defaults to empty. Each admin request requires an authenticated Telegram session, an allowlisted UUID, and a current verified contact receipt matching the account and its Telegram identity. The private `GET /api/v1/users/me` response exposes `isAdmin` for the account page. Admin mutations under `/api/v1/admin/**` require CSRF.
+
+To grant access, confirm the intended person has signed in using Telegram with their verified contact on the target deployment. Obtain their OpenNest `id` from their own authenticated `GET /api/v1/users/me` response or through authorized private database access. Enter just that UUID for a sole admin. To add admins, append their verified account UUIDs separated by commas. To revoke access, remove the UUID and restart the backend with the updated setting. Existing sessions are evaluated against the new configuration on subsequent requests. Keep UUIDs in service configuration and use different values for separate environments.
+
+For production, set `OPENNEST_ADMIN_ACCOUNT_IDS` in the Spring backend service environment on the Oracle Cloud VM. Use the account UUID from the production database. After an approved release, verify `isAdmin` in the production profile and check that a regular account lacks admin access.
+
+From **My account → External listings**, add an individual public Housing.com flat or PG URL, write a headline and optional note, set the city/locality and rental type, and select an approximate area on the map or enter coordinates. Optionally add the quoted monthly rent, flat bedrooms (0 for a studio), Wi-Fi, gym and swimming pool. Leave unknown values blank or choose Unknown. Save the draft, then publish it from **Saved listings**. Use the same list to edit or unpublish a post. Published external posts link to the original page for photos, current prices, availability and contact. [Search behavior](LISTING_SEARCH.md#external-posts)
+
 ## Sources and verification
 
 - [Telegram Bot API contact request and Contact fields](https://core.telegram.org/bots/api#keyboardbutton)

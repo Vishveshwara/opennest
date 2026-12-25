@@ -141,10 +141,11 @@ export default function AreaMap({
           parsedItems.forEach((item) => {
             bounds.extend([item.longitude - 0.025, item.latitude - 0.025]);
             bounds.extend([item.longitude + 0.025, item.latitude + 0.025]);
-            new maplibre.Marker({ color })
+            const marker = new maplibre.Marker({ color })
               .setLngLat([item.longitude, item.latitude])
               .setPopup(new maplibre.Popup().setText("Approximate area"))
               .addTo(map);
+            if (onSelect) marker.getElement().addEventListener("click", () => onSelect(item.id));
           });
           if (pointLat !== undefined && pointLng !== undefined) {
             bounds.extend([pointLng, pointLat]);

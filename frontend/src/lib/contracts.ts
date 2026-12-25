@@ -99,6 +99,28 @@ const pg = rooms.extend({
   bedrooms: z.null(),
 });
 export const listingSchema = z.union([entire, rooms, pg]);
+export const externalListingSchema = commonListing.pick({
+  id: true, title: true, city: true, locality: true, publicLocation: true, currency: true, rentPeriod: true,
+}).extend({
+  source: z.literal("HOUSING_COM"),
+  sourceUrl: z.string().regex(/^https:\/\/housing\.com\/(rent|paying-guests)\/[1-9][0-9]{0,18}(?:-[a-zA-Z0-9_-]+)?$/),
+  note: z.string(),
+  category: z.enum(["FLAT", "PG_HOSTEL"]),
+  flatRentalMode: z.enum(["ENTIRE_FLAT", "ROOM"]).nullable(),
+  monthlyRent: commonListing.shape.monthlyRent.nullable(),
+  rentBasis: z.enum(["PER_PROPERTY", "PER_ROOM", "PER_PERSON"]),
+  bedrooms: z.number().int().nonnegative().nullable(),
+  hasWifi: z.boolean().nullable(),
+  hasGym: z.boolean().nullable(),
+  hasSwimmingPool: z.boolean().nullable(),
+});
+export const adminExternalListingSchema = externalListingSchema.extend({
+  published: z.boolean(),
+  version: z.number().int().nonnegative(),
+});
+export const browseListingSchema = z.union([externalListingSchema, listingSchema]);
+export type ExternalListing = z.infer<typeof externalListingSchema>;
+export type AdminExternalListing = z.infer<typeof adminExternalListingSchema>;
 const privateFields = {
   version: z.number().int().nonnegative(),
   privateAddress: z.string(),
@@ -120,6 +142,7 @@ export const accountSchema = ownerSchema
     id: uuid,
     fullName: z.string(),
     role: z.literal("USER"),
+    isAdmin: z.boolean().optional(),
     phoneNumber: z.string().nullable(),
     phoneVerified: z.boolean(),
   });
@@ -217,4 +240,7 @@ export function pageSchema<T extends z.ZodType>(item: T) {
 }
 export type ListingPage = z.infer<
   ReturnType<typeof pageSchema<typeof listingSchema>>
+>;
+export type BrowseListingPage = z.infer<
+  ReturnType<typeof pageSchema<typeof browseListingSchema>>
 >;

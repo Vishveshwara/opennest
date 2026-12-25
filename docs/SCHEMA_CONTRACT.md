@@ -10,7 +10,7 @@
 
 # OpenNest database schema contract
 
-The V1 schema, V2 indexes, and Hibernate mappings were verified on isolated PostgreSQL 17/PostGIS 3.5. V3 adds media metadata, V4 contact provenance, V5 login receipts, V6 the Telegram sender index, and V7 sandbox reset metadata. V8–V10 update image constraints. V11 adds listing deletion, bringing the totals to eleven application tables and 97 columns. The six ORM mappings still cover 76 columns. See [migration execution](BACKEND_MIGRATIONS.md) and [persistence evidence](BACKEND_PERSISTENCE.md).
+The V1 schema, V2 indexes, and Hibernate mappings were verified on isolated PostgreSQL 17/PostGIS 3.5. V3 adds media metadata, V4 contact provenance, V5 login receipts, V6 the Telegram sender index, and V7 sandbox reset metadata. V8–V10 update image constraints. V11 adds listing deletion. V12 adds the JDBC-owned `external_listing_posts` table. V13 adds optional positive monthly rent, nonnegative flat bedrooms and three nullable amenity flags, bringing the totals to twelve application tables and 117 columns. Its unique source key prevents duplicate links. It persists only approximate 0.02-degree cell centers for maps, with a generated, indexed PostGIS point. Drafts lack `published_at`. Versioned edits and publication update atomically. The six ORM mappings still cover 76 columns. See [migration execution](BACKEND_MIGRATIONS.md) and [persistence evidence](BACKEND_PERSISTENCE.md).
 
 The [listing model](LISTING_MODEL.md), [search contract](LISTING_SEARCH.md), and [authentication decisions](AUTHENTICATION.md) remain authoritative for feature behavior. Production and development use identical migrations against their configured databases. The application determines its database at startup.
 

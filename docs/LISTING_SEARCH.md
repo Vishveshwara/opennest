@@ -24,6 +24,12 @@ Blank text, duplicate scalar parameters, unknown parameters, invalid types/enums
 
 Explicit ENTIRE_FLAT combined with available-room, gender-room, or sharing filters is invalid. Without an explicit mode, those filters simply exclude ENTIRE_FLAT. Bedrooms/BHK apply to both flat modes and describe the entire flat's layout. For ENTIRE_FLAT, use status/wholeFlatAvailable for vacancy; totalRoomsAvailable is NULL, not zero or a bedroom count.
 
+## External posts
+
+The homepage requests `GET /api/v1/listings/search?includeExternal=true`. Server-side search combines published Housing.com posts and owner listings before counting, sorting and paginating. The homepage map uses the same returned page. External posts match city, locality, rental type and nearby-area filters. The same inclusive rent and flat bedroom bounds and Wi-Fi, gym and pool filters apply to admin-entered details. An unknown value fails a filter on that field, including an explicit false amenity filter. Room inventory and sharing filters exclude external posts. Known monthly rents sort together across sources, with unknown rents last in both directions. External posts follow known values for vacancy and owner rating. In newest order, their sort timestamp is when the post was published. A published external post appears in the default results and has no live vacancy signal.
+
+External cards use a shared illustration and show their source, title, note, locality, rental type, known rent with its basis, flat bedrooms if supplied, confirmed amenities and a link to Housing.com. OpenNest does not fetch or store Housing.com photographs. Distance filters use the saved approximate cell center. The card has no OpenNest property detail, contact or review action. Clients that omit `includeExternal` continue to receive owner-listing results only.
+
 ## Pagination and ordering
 
 - `page` is zero-based, default 0; `size` defaults to 20 and must be 1..50. `page` must be an integer >= 0; `page * size` must be <= 10000. Reject larger offsets with 400 and ask the user to narrow filters.
@@ -40,7 +46,7 @@ Explicit ENTIRE_FLAT combined with available-room, gender-room, or sharing filte
 | `RATING_DESC` | owner's average_rating DESC NULLS LAST; unrated owners remain unrated |
 | `DISTANCE_ASC` | distance to supplied lat/lng ASC; requires the complete geo query |
 
-Every item includes category, flatRentalMode (NULL for PG), applicable inventory, `currency=INR`, `rentPeriod=MONTH`, and derived rentBasis: PER_PERSON for PG_HOSTEL, PER_PROPERTY for ENTIRE_FLAT, PER_ROOM for flat ROOM. RENT_ASC/RENT_DESC sort the quoted monthly_rent. Mixed results retain these different bases; label the control "Quoted monthly rent" and offer category/mode filters for comparisons on one basis. Never present a per-person quote as the price for a room or property, or a room quote as the whole-flat price. Security deposits use the same basis and an explicit label.
+Every owner listing includes category, flatRentalMode (NULL for PG), applicable inventory, `currency=INR`, `rentPeriod=MONTH`, and derived rentBasis: PER_PERSON for PG_HOSTEL, PER_PROPERTY for ENTIRE_FLAT, PER_ROOM for flat ROOM. RENT_ASC/RENT_DESC sort the quoted monthly_rent. Mixed results retain these different bases; label the control "Quoted monthly rent" and offer category/mode filters for comparisons on one basis. Never present a per-person quote as the price for a room or property, or a room quote as the whole-flat price. Security deposits use the same basis and an explicit label.
 
 Return/display owner-set capacity: maxOccupants for ENTIRE_FLAT, maxSharingPerRoom for ROOM/PG_HOSTEL; the inapplicable field is NULL. Whole-flat capacity is independent of BHK and vacancy. The maxSharingPerRoom filter remains a per-room sharing filter; it must not silently filter whole-flat maxOccupants.
 
