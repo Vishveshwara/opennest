@@ -250,6 +250,9 @@ class TelegramContactIT {
         for (String invalid : List.of("housing.com.example.invalid", "housing.com@example.invalid", "housing.com:443")) {
             assertThat(admin.send("POST", endpoint, draft.replace("www.housing.com", invalid), true).statusCode()).isEqualTo(400);
         }
+        for (String invalid : List.of("\"bedrooms\":0", "\"monthlyRent\":0", "\"monthlyRent\":2.5", "\"hasWifi\":\"false\"")) {
+            assertThat(admin.send("POST", endpoint, draft.replace("{", "{" + invalid + ","), true).statusCode()).isEqualTo(400);
+        }
         var created = listingJson(admin.send("POST", endpoint, draft, true), 201);
         String id = created.get("id").asString();
         assertThat(created.get("published").asBoolean()).isFalse();
@@ -260,7 +263,8 @@ class TelegramContactIT {
         assertThat(admin.send("POST", endpoint, draft.replace("fabricated-post", "other-slug"), true).statusCode()).isEqualTo(409);
 
         String missing = endpoint + "/" + UUID.randomUUID();
-        String edit = draft.replace("A short original note", "Updated note").replace("{", "{\"version\":1,");
+        String edit = draft.replace("A short original note", "Updated note")
+                .replace("{", "{\"version\":1,\"monthlyRent\":8500,\"hasWifi\":true,\"hasGym\":false,\"hasSwimmingPool\":true,");
         assertThat(admin.send("GET", missing, null, false).statusCode()).isEqualTo(404);
         assertThat(admin.send("PATCH", missing, edit, true).statusCode()).isEqualTo(404);
         assertThat(admin.send("PATCH", missing + "/publication", "{\"published\":true,\"version\":0}", true).statusCode()).isEqualTo(404);
@@ -278,7 +282,8 @@ class TelegramContactIT {
         var external = mixed.get("items").get(0);
         assertThat(external.get("id").asString()).isEqualTo(id);
         assertThat(external.get("source").asString()).isEqualTo("HOUSING_COM");
-        assertThat(external.propertyNames()).doesNotContain("owner", "images", "version", "latitude", "monthlyRent");
+        assertThat(external.propertyNames()).doesNotContain("owner", "images", "version", "latitude");
+        assertThat(external.get("monthlyRent").isNull()).isTrue();
         assertThat(external.get("publicLocation")).isEqualTo(created.get("publicLocation"));
         assertThat(listingJson(anonymous.send("GET", search + "&page=1&size=1", null, false), 200)
                 .get("items").get(0).get("id").asString()).isEqualTo(nativeId.toString());
@@ -295,6 +300,13 @@ class TelegramContactIT {
                 .get("totalElements").asInt()).isEqualTo(1);
         var edited = listingJson(admin.send("PATCH", endpoint + "/" + id, edit, true), 200);
         assertThat(edited.get("note").asString()).isEqualTo("Updated note");
+        var filtered = listingJson(anonymous.send("GET", search
+                + "&minRent=8500&maxRent=8500&hasWifi=true&hasGym=false&hasSwimmingPool=true", null, false), 200);
+        assertThat(filtered.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(filtered.get("items").get(0).get("id").asString()).isEqualTo(id);
+        assertThat(filtered.get("items").get(0).get("rentBasis").asString()).isEqualTo("PER_PERSON");
+        assertThat(listingJson(anonymous.send("GET", search + "&sort=RENT_DESC&size=1", null, false), 200)
+                .get("items").get(0).get("id").asString()).isEqualTo(id);
         assertThat(edited.get("published").asBoolean()).isTrue();
         assertThat(admin.send("PATCH", endpoint + "/" + id, edit, true).statusCode()).isEqualTo(409);
         var current = admin.send("GET", endpoint + "/" + id, null, false);
@@ -302,6 +314,19 @@ class TelegramContactIT {
         assertThat(listingJson(current, 200)).isEqualTo(edited);
         assertThat(admin.send("PATCH", publication, "{\"published\":false,\"version\":2}", true).statusCode()).isEqualTo(200);
         assertThat(listingJson(anonymous.send("GET", search, null, false), 200).get("totalElements").asInt()).isEqualTo(1);
+        var flat = draft.replace("paying-guests/", "rent/").replace("PG_HOSTEL", "FLAT")
+                .replace("\"flatRentalMode\":null", "\"flatRentalMode\":\"ROOM\",\"bedrooms\":0,\"monthlyRent\":7000,\"hasGym\":false");
+        assertThat(admin.send("POST", endpoint, flat.replace("\"bedrooms\":0", "\"bedrooms\":-1"), true).statusCode()).isEqualTo(400);
+        String flatId = listingJson(admin.send("POST", endpoint, flat, true), 201).get("id").asString();
+        var flatPublication = endpoint + "/" + flatId + "/publication";
+        assertThat(admin.send("PATCH", flatPublication, "{\"published\":true,\"version\":0}", true).statusCode()).isEqualTo(200);
+        var flats = search.replace("PG_HOSTEL", "FLAT");
+        var studio = listingJson(anonymous.send("GET", flats + "&minBedrooms=0&maxBedrooms=0&hasGym=false&maxRent=7000", null, false), 200);
+        assertThat(studio.get("items").get(0).get("rentBasis").asString()).isEqualTo("PER_ROOM");
+        for (String filter : List.of("&minBedrooms=1", "&maxRent=6999", "&hasWifi=false", "&hasGym=true", "&minTotalRooms=0")) {
+            assertThat(listingJson(anonymous.send("GET", flats + filter, null, false), 200).get("totalElements").asInt()).isZero();
+        }
+        assertThat(admin.send("PATCH", flatPublication, "{\"published\":false,\"version\":1}", true).statusCode()).isEqualTo(200);
     }
 
     @Test void anonymousBrowserCompletesLoginAndPublicationRetainsImageChecks() throws Exception {

@@ -250,7 +250,12 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
   const source = "https://housing.com/paying-guests/99999999-fabricated-browser-post";
   await page.getByLabel("Housing.com listing URL").fill(`${source}?tracking=sample`);
   await page.getByLabel("Headline").fill(title);
+  await page.getByLabel("Flat bedrooms / BHK").fill("2");
   await page.getByLabel("Rental type").selectOption("PG_HOSTEL");
+  await expect(page.getByLabel("Flat bedrooms / BHK")).toHaveCount(0);
+  await page.getByLabel("Monthly rent in INR per person").fill("8500");
+  await page.getByLabel("Wi-Fi").selectOption("true");
+  await page.getByLabel("Gym").selectOption("false");
   await page.getByLabel("City", { exact: true }).fill("Map Test City");
   await page.getByLabel("Locality", { exact: true }).fill("Map Test Area");
   await page.getByLabel("Approximate latitude").fill("18.521234");
@@ -264,6 +269,9 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
   await page.goto("/admin/external-listings");
   await page.getByRole("button", { name: "Edit listing" }).click();
   const draftHeadline = "Fabricated unfinished headline";
+  await expect(page.getByLabel("Monthly rent in INR per person")).toHaveValue("8500");
+  await expect(page.getByLabel("Gym")).toHaveValue("false");
+  await expect(page.getByLabel("Swimming pool")).toHaveValue("");
   const headline = page.getByLabel("Headline", { exact: true });
   await headline.fill(draftHeadline);
   await page.getByRole("button", { name: "Publish draft" }).click();
@@ -299,8 +307,14 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
   await save.click();
   await expect(page.getByRole("region", { name: "Saved external listings" })
     .getByRole("heading", { name: draftHeadline, exact: true })).toBeVisible();
-  await page.goto(home);
   const card = page.locator(".listing-card").filter({ hasText: draftHeadline });
+  await page.goto(home + "&maxRent=8499");
+  await expect(card).toHaveCount(0);
+  await page.goto(home + "&hasSwimmingPool=false");
+  await expect(card).toHaveCount(0);
+  await page.goto(home + "&minRent=8500&maxRent=8500&hasWifi=true&hasGym=false");
+  await expect(card.getByText("INR 8,500 / person / month")).toBeVisible();
+  await expect(card.getByLabel("Wi-Fi")).toBeVisible();
   await expect(card.getByText("External listing · Housing.com")).toBeVisible();
   await expect(card.getByRole("link", { name: "View on Housing.com" })).toHaveAttribute("href", source);
   await expect(card.locator("img")).toHaveCount(0);
@@ -316,6 +330,19 @@ test("admin publishes and unpublishes a Housing.com post in homepage search and 
     await expect(card).toBeVisible();
   }
 
+  await page.goto("/admin/external-listings");
+  await page.getByRole("button", { name: "Edit listing" }).click();
+  await page.getByLabel("Rental type").selectOption("ENTIRE_FLAT");
+  await page.getByLabel("Housing.com listing URL").fill("https://housing.com/rent/99999999-fabricated-browser-post");
+  await page.getByLabel("Flat bedrooms / BHK").fill("2");
+  await page.getByLabel("Monthly rent in INR per property").fill("19000");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Listing is visible on the homepage and map.")).toBeVisible();
+  await page.goto(home + "&minBedrooms=3");
+  await expect(card).toHaveCount(0);
+  await page.goto(home + "&minBedrooms=2&maxBedrooms=2&maxRent=19000&hasWifi=true");
+  await expect(card.getByText("2 BHK")).toBeVisible();
+  await expect(card.getByText("INR 19,000 / property / month")).toBeVisible();
   await page.goto("/admin/external-listings");
   await page.getByRole("button", { name: "Unpublish", exact: true }).click();
   await expect(page.getByText("Listing unpublished.")).toBeVisible();

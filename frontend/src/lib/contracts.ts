@@ -100,13 +100,19 @@ const pg = rooms.extend({
 });
 export const listingSchema = z.union([entire, rooms, pg]);
 export const externalListingSchema = commonListing.pick({
-  id: true, title: true, city: true, locality: true, publicLocation: true,
+  id: true, title: true, city: true, locality: true, publicLocation: true, currency: true, rentPeriod: true,
 }).extend({
   source: z.literal("HOUSING_COM"),
   sourceUrl: z.string().regex(/^https:\/\/housing\.com\/(rent|paying-guests)\/[1-9][0-9]{0,18}(?:-[a-zA-Z0-9_-]+)?$/),
   note: z.string(),
   category: z.enum(["FLAT", "PG_HOSTEL"]),
   flatRentalMode: z.enum(["ENTIRE_FLAT", "ROOM"]).nullable(),
+  monthlyRent: commonListing.shape.monthlyRent.nullable(),
+  rentBasis: z.enum(["PER_PROPERTY", "PER_ROOM", "PER_PERSON"]),
+  bedrooms: z.number().int().nonnegative().nullable(),
+  hasWifi: z.boolean().nullable(),
+  hasGym: z.boolean().nullable(),
+  hasSwimmingPool: z.boolean().nullable(),
 });
 export const adminExternalListingSchema = externalListingSchema.extend({
   published: z.boolean(),

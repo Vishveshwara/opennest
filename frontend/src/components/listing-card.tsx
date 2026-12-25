@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BedDouble, Dumbbell, MapPin, Users, Waves, Wifi } from "lucide-react";
+import { ArrowUpRight, BedDouble, Building2, Dumbbell, MapPin, Users, Waves, Wifi } from "lucide-react";
 import type { ExternalListing, Listing } from "@/lib/contracts";
 import { TrustBadge, capacityLabel, modeLabel, rentLabel } from "./common";
 import { ListingPhotos } from "./listing-photos";
@@ -9,19 +9,53 @@ export function ExternalListingCard({ listing }: { listing: ExternalListing }) {
   const category = listing.category === "PG_HOSTEL" ? "PG / Hostel"
     : listing.flatRentalMode === "ROOM" ? "Room in a flat" : "Whole flat";
   return (
-    <div className="listing-body">
-      <p className="eyebrow">External listing · Housing.com</p>
-      <div className="card-location">
-        <MapPin size={13} aria-hidden />
-        {listing.locality}, {listing.city}
+    <>
+      <div className="listing-placeholder external-cover">
+        <div className="external-symbol" aria-hidden>
+          <Building2 size={48} strokeWidth={1.4} />
+          <ArrowUpRight size={24} />
+        </div>
+        <span>External listing · Housing.com</span>
       </div>
-      <h3>{listing.title}</h3>
-      <p>{category}</p>
-      {listing.note && <p>{listing.note}</p>}
-      <Button asChild variant="outline">
-        <a href={listing.sourceUrl} rel="noreferrer">View on Housing.com</a>
-      </Button>
-    </div>
+      <div className="listing-body">
+        <div className="card-location">
+          <MapPin size={13} aria-hidden />
+          {listing.locality}, {listing.city}
+        </div>
+        <h3>{listing.title}</h3>
+        <div className="listing-specs">
+          <span>{category}</span>
+          <Bedrooms listing={listing} />
+          <Amenities listing={listing} />
+        </div>
+        {listing.note && <p>{listing.note}</p>}
+        {listing.monthlyRent !== null && <div className="card-price">{rentLabel(listing)}</div>}
+        <Button asChild variant="outline">
+          <a href={listing.sourceUrl} rel="noreferrer">View on Housing.com <ArrowUpRight aria-hidden /></a>
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function Bedrooms({ listing }: { listing: Listing | ExternalListing }) {
+  if (listing.bedrooms === null) return null;
+  return (
+    <span>
+      <BedDouble size={15} aria-hidden />
+      {listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BHK`}
+    </span>
+  );
+}
+
+function Amenities({ listing }: { listing: Listing | ExternalListing }) {
+  if (!listing.hasWifi && !listing.hasGym && !listing.hasSwimmingPool) return null;
+  return (
+    <span className="amenity-icons">
+      {listing.hasWifi && <Wifi aria-label="Wi-Fi" size={16} />}
+      {listing.hasGym && <Dumbbell aria-label="Gym" size={16} />}
+      {listing.hasSwimmingPool && <Waves aria-label="Swimming pool" size={16} />}
+    </span>
   );
 }
 
@@ -54,12 +88,7 @@ export function ListingCard({
           <Link href={href}>{listing.title}</Link>
         </h3>
         <div className="listing-specs">
-          {listing.bedrooms !== null && (
-            <span>
-              <BedDouble size={15} aria-hidden />
-              {listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BHK`}
-            </span>
-          )}
+          <Bedrooms listing={listing} />
           <span>
             <Users size={15} aria-hidden />
             {capacityLabel(listing)}
@@ -75,13 +104,7 @@ export function ListingCard({
         <div className="card-price">{rentLabel(listing)}</div>
         <div className="card-bottom">
           <TrustBadge value={listing.owner.trustBadge} />
-          <span className="amenity-icons">
-            {listing.hasWifi && <Wifi aria-label="Wi-Fi" size={16} />}
-            {listing.hasGym && <Dumbbell aria-label="Gym" size={16} />}
-            {listing.hasSwimmingPool && (
-              <Waves aria-label="Swimming pool" size={16} />
-            )}
-          </span>
+          <Amenities listing={listing} />
         </div>
       </div>
     </>

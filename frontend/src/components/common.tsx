@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, AlertCircle } from "lucide-react";
-import type { Badge, Listing } from "@/lib/contracts";
+import type { Badge, ExternalListing, Listing } from "@/lib/contracts";
 import { Button } from "./ui/button";
 
 export function Notice({
@@ -36,7 +36,8 @@ export function TrustBadge({ value }: { value: Badge }) {
     </span>
   );
 }
-export function rentLabel(listing: Listing) {
+export function rentLabel(listing: Listing | ExternalListing) {
+  if (listing.monthlyRent === null) return "Rent unknown";
   return `INR ${listing.monthlyRent.toLocaleString("en-IN")} / ${listing.rentBasis === "PER_PERSON" ? "person" : listing.rentBasis === "PER_PROPERTY" ? "property" : "room"} / month`;
 }
 export function capacityLabel(listing: Listing) {

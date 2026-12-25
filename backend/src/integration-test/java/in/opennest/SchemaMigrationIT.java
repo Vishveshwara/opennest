@@ -73,7 +73,7 @@ class SchemaMigrationIT {
                     var context = application.run(arguments.toArray(String[]::new));
                     contexts.add(context);
                     var flyway = context.getBean(Flyway.class);
-                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("12");
+                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("13");
                     assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
                     assertThat(flyway.migrate().migrationsExecuted).isZero();
                     assertThat(flyway.getConfiguration().isCleanDisabled()).isTrue();
@@ -131,7 +131,7 @@ class SchemaMigrationIT {
     }
 
     @Test
-    void upgradesPopulatedV9ThroughV12WithoutChangingLegacyImagesOrHistory() throws Exception {
+    void upgradesPopulatedV9ThroughV13WithoutChangingLegacyImagesOrHistory() throws Exception {
         try (var container = new PostgreSQLContainer(DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("opennest_avif_upgrade").withUsername("avif_upgrade").withPassword("fabricated-avif-upgrade")) {
             container.start();
@@ -168,13 +168,31 @@ class SchemaMigrationIT {
                 assertThat(latest.validateWithResult().validationSuccessful).isTrue();
                 assertThat(latest.migrate().migrationsExecuted).isZero();
                 var v11History = strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history ORDER BY installed_rank");
-                var v12 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                var v12 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).target("12").load();
                 assertThat(v12.migrate().migrationsExecuted).isEqualTo(1);
                 assertThat(strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history WHERE version <> '12' ORDER BY installed_rank")).isEqualTo(v11History);
                 assertThat(value(connection, "SELECT owner_id FROM listing_records WHERE id=?", property)).isEqualTo(owner);
                 assertThat(value(connection, "SELECT count(*) FROM external_listing_posts")).isEqualTo(0L);
                 assertThat(v12.validateWithResult().validationSuccessful).isTrue();
                 assertThat(v12.migrate().migrationsExecuted).isZero();
+                var v12History = strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history ORDER BY installed_rank");
+                execute(connection, """
+                        INSERT INTO external_listing_posts (id, source_key, source_url, title, note, category, city, locality, latitude, longitude, published_at)
+                        VALUES (gen_random_uuid(), 'paying-guests/1', 'https://housing.com/paying-guests/1', 'Test PG', '', 'PG_HOSTEL', 'CITY', 'AREA', 18.53, 73.85, now())
+                        """);
+                var v13 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                assertThat(v13.migrate().migrationsExecuted).isEqualTo(1);
+                assertThat(strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history WHERE version <> '13' ORDER BY installed_rank")).isEqualTo(v12History);
+                assertThat(value(connection, """
+                        SELECT count(*) FROM external_listing_posts WHERE published_at IS NOT NULL AND monthly_rent IS NULL
+                            AND bedrooms IS NULL AND has_wifi IS NULL AND has_gym IS NULL AND has_swimming_pool IS NULL
+                        """)).isEqualTo(1L);
+                connection.setAutoCommit(false);
+                reject(connection, "23514", "UPDATE external_listing_posts SET bedrooms = 0");
+                reject(connection, "23514", "UPDATE external_listing_posts SET monthly_rent = 0");
+                connection.rollback();
+                assertThat(v13.validateWithResult().validationSuccessful).isTrue();
+                assertThat(v13.migrate().migrationsExecuted).isZero();
             }
         }
     }
@@ -248,14 +266,14 @@ class SchemaMigrationIT {
                 current += String.join("\n", strings(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND (indexname LIKE 'ix_%' OR tablename='external_listing_posts') ORDER BY indexname"));
                 current += "\n" + ownerProfileViewFingerprint(connection);
                 var currentHistory = strings(connection, "SELECT version || ':' || checksum || ':' || success FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-                assertThat(currentHistory).hasSize(12);
+                assertThat(currentHistory).hasSize(13);
                 if (fingerprint != null) {
                     assertThat(current).isEqualTo(fingerprint);
                     assertThat(currentHistory).isEqualTo(history);
                 }
                 fingerprint = current;
                 history = currentHistory;
-                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')")).isEqualTo(112L);
+                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')")).isEqualTo(117L);
                 assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND is_generated='ALWAYS'")).isEqualTo(4L);
                 assertThat(value(connection, "SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND contype='f' AND confdeltype='r' AND confupdtype='r' AND NOT condeferrable")).isEqualTo(11L);
             }

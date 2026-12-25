@@ -36,8 +36,9 @@ class ExternalListingStore {
     Map<String, Object> create(ExternalListingPost post) {
         return write("""
                 insert into external_listing_posts (id, source_key, source_url, title, note, city, locality, category,
-                    flat_rental_mode, latitude, longitude)
-                values (:id, :sourceKey, :sourceUrl, :title, :note, :city, :locality, :category, :mode, :latitude, :longitude)
+                    flat_rental_mode, latitude, longitude, monthly_rent, bedrooms, has_wifi, has_gym, has_swimming_pool)
+                values (:id, :sourceKey, :sourceUrl, :title, :note, :city, :locality, :category, :mode, :latitude, :longitude,
+                    :rent, :bedrooms, :wifi, :gym, :pool)
                 returning *
                 """, values(UUID.randomUUID(), post));
     }
@@ -48,7 +49,8 @@ class ExternalListingStore {
         return write("""
                 update external_listing_posts set source_key = :sourceKey, source_url = :sourceUrl, title = :title,
                     note = :note, city = :city, locality = :locality, category = :category, flat_rental_mode = :mode,
-                    latitude = :latitude, longitude = :longitude, version = version + 1
+                    latitude = :latitude, longitude = :longitude, monthly_rent = :rent, bedrooms = :bedrooms,
+                    has_wifi = :wifi, has_gym = :gym, has_swimming_pool = :pool, version = version + 1
                 where id = :id and version = :version
                 returning *
                 """, values);
@@ -88,6 +90,11 @@ class ExternalListingStore {
         values.put("mode", post.flatRentalMode());
         values.put("latitude", post.latitude());
         values.put("longitude", post.longitude());
+        values.put("rent", post.monthlyRent());
+        values.put("bedrooms", post.bedrooms());
+        values.put("wifi", post.wifi());
+        values.put("gym", post.gym());
+        values.put("pool", post.pool());
         return values;
     }
 
@@ -97,6 +104,7 @@ class ExternalListingStore {
         post.put("source", "HOUSING_COM");
         post.put("sourceUrl", row.get("source_url"));
         post.put("flatRentalMode", row.get("flat_rental_mode"));
+        ListingStore.addRentAndAmenities(post, row);
         post.put("publicLocation", Map.of("latitude", row.get("latitude"), "longitude", row.get("longitude"), "radiusMeters", 2000));
         return post;
     }

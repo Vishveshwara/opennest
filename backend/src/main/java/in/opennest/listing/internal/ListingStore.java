@@ -30,10 +30,9 @@ class ListingStore {
     private static final String JOIN = " from properties p join listing_owner_profiles o on o.id = p.owner_id ";
     private static final String SELECT = "select p.*, o.full_name, o.average_rating, o.review_count, o.broker_report_count";
     private static final String EXTERNAL_SEARCH = """
-             from (select e.*, 'ACTIVE'::text as status, null::integer as monthly_rent, null::integer as bedrooms,
+             from (select e.*, 'ACTIVE'::text as status,
                  null::bigint as total_rooms_available, null::integer as max_sharing_per_room,
-                 null::integer as male_rooms_available, null::integer as female_rooms_available, null::integer as shared_rooms_available,
-                 null::boolean as has_wifi, null::boolean as has_gym, null::boolean as has_swimming_pool
+                 null::integer as male_rooms_available, null::integer as female_rooms_available, null::integer as shared_rooms_available
                  from external_listing_posts e where e.published_at is not null) p
             """;
 
@@ -202,19 +201,28 @@ class ListingStore {
                 .forEach(row -> result.computeIfAbsent((UUID) row.get("property_id"), ignored -> new ArrayList<>()).add(row));
         return result;
     }
+    static void addRentAndAmenities(Map<String, Object> response, Map<String, Object> row) {
+        response.put("monthlyRent", row.get("monthly_rent"));
+        response.put("currency", "INR");
+        response.put("rentPeriod", "MONTH");
+        response.put("rentBasis", "PG_HOSTEL".equals(row.get("category")) ? "PER_PERSON" : "ENTIRE_FLAT".equals(row.get("flat_rental_mode")) ? "PER_PROPERTY" : "PER_ROOM");
+        response.put("bedrooms", row.get("bedrooms"));
+        response.put("hasWifi", row.get("has_wifi"));
+        response.put("hasGym", row.get("has_gym"));
+        response.put("hasSwimmingPool", row.get("has_swimming_pool"));
+    }
+
     Map<String, Object> response(Map<String, Object> row, boolean owner, List<Map<String, Object>> images, ListingMedia media) {
         var response = new LinkedHashMap<String, Object>();
         var fields = Map.ofEntries(Map.entry("id", "id"), Map.entry("ownerId", "owner_id"), Map.entry("title", "title"),
                 Map.entry("description", "description"), Map.entry("category", "category"), Map.entry("flatRentalMode", "flat_rental_mode"),
-                Map.entry("status", "status"), Map.entry("city", "city"), Map.entry("locality", "locality"), Map.entry("monthlyRent", "monthly_rent"),
-                Map.entry("securityDeposit", "security_deposit"), Map.entry("bedrooms", "bedrooms"), Map.entry("hasWifi", "has_wifi"),
-                Map.entry("hasGym", "has_gym"), Map.entry("hasSwimmingPool", "has_swimming_pool"), Map.entry("wholeFlatAvailable", "whole_flat_available"),
+                Map.entry("status", "status"), Map.entry("city", "city"), Map.entry("locality", "locality"),
+                Map.entry("securityDeposit", "security_deposit"), Map.entry("wholeFlatAvailable", "whole_flat_available"),
                 Map.entry("maxOccupants", "max_occupants"), Map.entry("maleRoomsAvailable", "male_rooms_available"), Map.entry("femaleRoomsAvailable", "female_rooms_available"),
                 Map.entry("sharedRoomsAvailable", "shared_rooms_available"), Map.entry("totalRoomsAvailable", "total_rooms_available"), Map.entry("maxSharingPerRoom", "max_sharing_per_room"));
         fields.forEach((key, column) -> response.put(key, row.get(column)));
         response.put("createdAt", instant(row.get("created_at"))); response.put("updatedAt", instant(row.get("updated_at")));
-        response.put("currency", "INR"); response.put("rentPeriod", "MONTH");
-        response.put("rentBasis", "PG_HOSTEL".equals(row.get("category")) ? "PER_PERSON" : "ENTIRE_FLAT".equals(row.get("flat_rental_mode")) ? "PER_PROPERTY" : "PER_ROOM");
+        addRentAndAmenities(response, row);
         long reviews = ((Number) row.get("review_count")).longValue(), reports = ((Number) row.get("broker_report_count")).longValue();
         var summary = new LinkedHashMap<String, Object>();
         summary.put("fullName", row.get("full_name")); summary.put("averageRating", row.get("average_rating"));

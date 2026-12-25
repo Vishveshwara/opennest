@@ -40,7 +40,7 @@ To grant access, confirm the intended person has signed in using Telegram with t
 
 For production, set `OPENNEST_ADMIN_ACCOUNT_IDS` in the Spring backend service environment on the Oracle Cloud VM. Use the account UUID from the production database. After an approved release, verify `isAdmin` in the production profile and check that a regular account lacks admin access.
 
-From **My account → External listings**, add an individual public Housing.com flat or PG URL, write a headline and optional note, set the city/locality and rental type, and select an approximate area on the map or enter coordinates. Save the draft, then publish it from **Saved listings**. Use the same list to edit or unpublish a post. Published external posts link to the original page for photos, price, current availability and contact. [Search behavior](LISTING_SEARCH.md#external-posts)
+From **My account → External listings**, add an individual public Housing.com flat or PG URL, write a headline and optional note, set the city/locality and rental type, and select an approximate area on the map or enter coordinates. Optionally add the quoted monthly rent, flat bedrooms (0 for a studio), Wi-Fi, gym and swimming pool. Leave unknown values blank or choose Unknown. Save the draft, then publish it from **Saved listings**. Use the same list to edit or unpublish a post. Published external posts link to the original page for photos, current prices, availability and contact. [Search behavior](LISTING_SEARCH.md#external-posts)
 
 ## Sources and verification
 

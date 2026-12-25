@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, errorMessage } from "@/lib/api";
 import { adminExternalListingSchema, pageSchema, type AdminExternalListing } from "@/lib/contracts";
 import { AuthGate } from "./auth";
-import { Notice } from "./common";
+import { Notice, rentLabel } from "./common";
 import { useSession } from "./session";
 import { Button } from "./ui/button";
 
@@ -15,6 +15,15 @@ const AreaMap = dynamic(() => import("./area-map"), {
 const endpoint = "/api/v1/admin/external-listings";
 const adminPageSchema = pageSchema(adminExternalListingSchema);
 type AdminPage = ReturnType<typeof adminPageSchema.parse>;
+const amenities = [
+  ["hasWifi", "Wi-Fi"],
+  ["hasGym", "Gym"],
+  ["hasSwimmingPool", "Swimming pool"],
+] as const;
+
+function amenityValue(value: FormDataEntryValue | null) {
+  return value === "true" ? true : value === "false" ? false : null;
+}
 
 export function AdminExternalListings() {
   const { account } = useSession();
@@ -84,6 +93,10 @@ function ExternalListingsManager() {
       sourceUrl: String(form.get("sourceUrl")).trim(), title: String(form.get("title")).trim(),
       note: String(form.get("note")).trim(), city: String(form.get("city")).trim(), locality: String(form.get("locality")).trim(),
       category: kind === "PG_HOSTEL" ? "PG_HOSTEL" : "FLAT", flatRentalMode: kind === "PG_HOSTEL" ? null : kind,
+      monthlyRent: form.get("monthlyRent") ? Number(form.get("monthlyRent")) : null,
+      bedrooms: kind !== "PG_HOSTEL" && form.get("bedrooms") ? Number(form.get("bedrooms")) : null,
+      hasWifi: amenityValue(form.get("hasWifi")), hasGym: amenityValue(form.get("hasGym")),
+      hasSwimmingPool: amenityValue(form.get("hasSwimmingPool")),
       latitude: Number(form.get("latitude")), longitude: Number(form.get("longitude")),
     };
     setSaving(true);
@@ -210,6 +223,8 @@ function CurrentPost({ post }: { post: AdminExternalListing }) {
   const rentalType = post.category === "PG_HOSTEL" ? "PG / Hostel" : post.flatRentalMode === "ROOM" ? "Room in a flat" : "Whole flat";
   const details = [
     ["Headline", post.title], ["Housing.com listing URL", post.sourceUrl], ["Rental type", rentalType],
+    ["Rent", rentLabel(post)], ["Bedrooms / BHK", post.category === "PG_HOSTEL" ? "Not applicable" : post.bedrooms ?? "Unknown"],
+    ...amenities.map(([key, label]) => [label, post[key] === null ? "Unknown" : post[key] ? "Yes" : "No"]),
     ["City", post.city], ["Locality", post.locality], ["Note", post.note || "No note"],
     ["Approximate latitude", post.publicLocation.latitude], ["Approximate longitude", post.publicLocation.longitude],
     ["Visibility", post.published ? "Published" : "Draft"],
@@ -232,6 +247,8 @@ function ExternalListingForm({ post, saving, saveBlocked, save }: {
   saveBlocked: boolean;
   save: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const [kind, setKind] = useState<string>(post ? post.flatRentalMode ?? "PG_HOSTEL" : "ENTIRE_FLAT");
+  const rentUnit = kind === "PG_HOSTEL" ? "person" : kind === "ROOM" ? "room" : "property";
   const [latitude, setLatitude] = useState(post ? String(post.publicLocation.latitude) : "");
   const [longitude, setLongitude] = useState(post ? String(post.publicLocation.longitude) : "");
   const [mapOpen, setMapOpen] = useState(false);
@@ -255,7 +272,7 @@ function ExternalListingForm({ post, saving, saveBlocked, save }: {
         </label>
         <label className="field">
           Rental type
-          <select name="kind" defaultValue={post?.flatRentalMode ?? (post ? "PG_HOSTEL" : "ENTIRE_FLAT")}>
+          <select name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
             <option value="ENTIRE_FLAT">Whole flat</option>
             <option value="ROOM">Room in a flat</option>
             <option value="PG_HOSTEL">PG / Hostel</option>
@@ -269,6 +286,26 @@ function ExternalListingForm({ post, saving, saveBlocked, save }: {
           Locality
           <input name="locality" maxLength={120} required defaultValue={post?.locality} />
         </label>
+        <label className="field">
+          Monthly rent in INR per {rentUnit} (optional)
+          <input name="monthlyRent" type="number" min="1" max="2147483647" defaultValue={post?.monthlyRent ?? ""} />
+        </label>
+        {kind !== "PG_HOSTEL" && (
+          <label className="field">
+            Flat bedrooms / BHK (optional)
+            <input name="bedrooms" type="number" min="0" max="2147483647" placeholder="0 for studio" defaultValue={post?.bedrooms ?? ""} />
+          </label>
+        )}
+        {amenities.map(([key, label]) => (
+          <label className="field" key={key}>
+            {label}
+            <select name={key} defaultValue={String(post?.[key] ?? "")}>
+              <option value="">Unknown</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+          </label>
+        ))}
         <label className="field field-wide">
           Your note (optional)
           <textarea name="note" maxLength={1000} rows={3} defaultValue={post?.note} />
