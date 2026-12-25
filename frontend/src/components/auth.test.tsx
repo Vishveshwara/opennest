@@ -10,7 +10,7 @@ import {
 import { Login } from "./auth";
 
 const doubles = vi.hoisted(() => ({
-  api: { request: vi.fn(), token: vi.fn() },
+  api: { request: vi.fn(), token: vi.fn(), probe: vi.fn().mockResolvedValue({ enabled: false }) },
   rotate: vi.fn(),
   router: { replace: vi.fn(), refresh: vi.fn() },
 }));

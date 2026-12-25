@@ -16,6 +16,16 @@ class IdentitySettingsTests {
     private static final String PRIVATE_CANARY = "fabricated-identity-private-canary";
     private static final String SAFE_FAILURE = "Invalid OpenNest identity settings; check credentials, origins and deployment isolation";
 
+    @Test void googleRequiresExplicitOptInTelegramAndPrivateConfiguration() {
+        var environment = configured().withProperty("OPENNEST_GOOGLE_AUTH_ENABLED", "true");
+        assertRejected(environment);
+        environment.withProperty("OPENNEST_GOOGLE_CLIENT_ID", "fabricated.apps.googleusercontent.com");
+        assertRejected(environment);
+        environment.withProperty("OPENNEST_GOOGLE_CLIENT_SECRET", PRIVATE_CANARY);
+        assertThat(IdentitySettings.read(environment).telegramEnabled()).isTrue();
+        assertRejected(environment.withProperty("opennest.identity.telegram-enabled", "false"));
+    }
+
     @Test void permitsExplicitPrivateLanOriginsOnlyInPrimaryDevelopment() {
         var environment = configured().withProperty("OPENNEST_DEV_LAN_ORIGINS", "http://192.168.1.9:3000,http://10.0.0.2:3000");
         assertThat(IdentitySettings.developmentFrontendOrigins(environment))
@@ -48,7 +58,7 @@ class IdentitySettingsTests {
         assertThat(IdentitySettings.realm(environment)).isEqualTo(realm);
         assertThat(IdentitySettings.cookieName(environment)).isEqualTo(cookie);
         process(environment);
-        assertThat(environment.getProperty("spring.session.redis.namespace")).isEqualTo("opennest:" + realm + ":telegram-auth:v1:sessions");
+        assertThat(environment.getProperty("spring.session.redis.namespace")).isEqualTo("opennest:" + realm + ":auth:v2:sessions");
         assertThat(environment.getProperty("spring.session.timeout")).isEqualTo("30m");
         assertThat(environment.getProperty("server.forward-headers-strategy")).isEqualTo("none");
     }

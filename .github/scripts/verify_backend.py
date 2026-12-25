@@ -47,7 +47,7 @@ def verify_inputs():
     namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
     pom = ET.parse(BACKEND / "pom.xml").getroot()
     require(pom.findtext("m:properties/m:java.version", namespaces=namespace) == "25", "Java target must remain 25")
-    require(not any(node.text == "spring-boot-starter-oauth2-client" for node in pom.findall("m:dependencies/m:dependency/m:artifactId", namespaces=namespace)), "Removed OAuth client dependency must not return")
+    require(any(node.text == "spring-security-oauth2-client" for node in pom.findall("m:dependencies/m:dependency/m:artifactId", namespaces=namespace)), "Spring Security OAuth client missing")
     properties = dict(line.split("=", 1) for line in (BACKEND / ".mvn/wrapper/maven-wrapper.properties")
                       .read_text().splitlines() if line and not line.startswith("#"))
     manifest = json.loads((BACKEND / ".mvn/wrapper/checksums.json").read_text())
@@ -88,13 +88,14 @@ def verify_reports():
     integration = read_reports(target / "failsafe-reports", INTEGRATION_SUITES)
     artifact = target / "opennest-backend-0.0.1-SNAPSHOT.jar"
     with zipfile.ZipFile(artifact) as jar:
-        require(not any(re.search(r"oauth|oidc", name, re.IGNORECASE) for name in jar.namelist()
-                        if name.startswith(("BOOT-INF/lib/", "BOOT-INF/classes/"))), "Removed OAuth/OIDC classes or libraries packaged in application")
+        for library in ("client", "jose"):
+            require(any(name.startswith(f"BOOT-INF/lib/spring-security-oauth2-{library}-") for name in jar.namelist()),
+                    f"Missing Spring Security OAuth2 {library} library")
         application_classes = [name for name in jar.namelist() if name.startswith("BOOT-INF/classes/")]
         require(not any(token in name for name in application_classes for token in
                         ("IsolationProbe", "IsolationTestConfiguration", "BackendIsolationIT", "HttpContractFixtures",
                          "SchemaMigrationIT", "PersistenceScenarios", "PersistenceScenarioSupport",
-                         "IdentityAuthenticationIT", "ControlledOidcProvider", "ProviderConfiguration", "ListingLifecycleIT", "ControlledStorage", "TelegramContactIT", "ControlledTelegram", "TelegramListingStorageFixture", "ControlledListingStorage", "Phase4IT", "ClockJdbc", "ClockConfiguration", "FrontendBrowserHarness", "FrontendStorageFixture")), "Test fixture packaged in application")
+                         "IdentityAuthenticationIT", "ControlledGoogle", "ControlledOidcProvider", "ProviderConfiguration", "ListingLifecycleIT", "ControlledStorage", "TelegramContactIT", "ControlledTelegram", "TelegramListingStorageFixture", "ControlledListingStorage", "Phase4IT", "ClockJdbc", "ClockConfiguration", "FrontendBrowserHarness", "FrontendStorageFixture")), "Test fixture packaged in application")
         require(not any(token in name for name in application_classes for token in
                         ("in/opennest/sandbox/", "BOOT-INF/classes/sandbox/", "SandboxBoundary", "PersonaSessions")),
                 "Retired recruiter runtime or assets packaged in application")
@@ -115,6 +116,7 @@ def verify_reports():
             "BOOT-INF/classes/db/migration/V10__avif_transport_capacity.sql.conf",
             "BOOT-INF/classes/db/migration/V11__permanent_listing_deletion.sql",
             "BOOT-INF/classes/db/migration/V12__external_listing_posts.sql",
+            "BOOT-INF/classes/db/migration/V14__explicit_google_links.sql",
             "BOOT-INF/classes/db/migration/V13__external_listing_filters.sql",
         }, "Packaged migrations differ from the schema contract")
         require({
@@ -127,7 +129,7 @@ def verify_reports():
     require(re.search(r"(?:openjdk|java) 25[.\s]", version), "Verification must run on Java 25")
     result = {"java": version, "unit": unit, "integration": integration,
               "totalTests": sum(counts["tests"] for counts in [*unit.values(), *integration.values()]),
-              "packagedTestFixtures": False, "oauthArtifactsPackaged": False}
+              "packagedTestFixtures": False, "oauthArtifactsPackaged": True}
     (target / "backend-verification.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"Verified {result['totalTests']} tests with no failures, errors, or skips; packaged boundaries pass.")
 

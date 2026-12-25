@@ -13,7 +13,7 @@ OpenNest is live at [https://open-nest.space/](https://open-nest.space/). You ca
 - **Start anywhere in India.** Browse without signing in. Leave the city blank to search nationwide, or narrow it down by locality, budget, BHK, rooms available and amenities. Share the link with your flatmates and they’ll see the same search filters.
 - **Know what the rent covers.** Every monthly price says whether it’s for the whole flat, one room or one person in a PG. Listings also show how many people the owner allows and what’s currently available.
 - **Get a feel for the neighbourhood.** Browse the photos and open the approximate map when you want a look around. The exact address stays private.
-- **Talk to the owner.** Sign in by sharing your own +91 contact privately with the Telegram bot and entering the OTP in the browser where you started. You can reveal owner contact details for up to ten distinct listings per day.
+- **Talk to the owner.** Sign in by sharing your own +91 contact privately with the Telegram bot and entering the OTP in the browser where you started. After signup, you can link Google in **My account** when enabled and use either sign-in method with the same permissions. You can reveal owner contact details for up to ten distinct listings per day.
 - **Read what other renters experienced.** Once you’ve revealed the contact for a listing, you can review the owner or report a request for brokerage. Public warnings identify those reports as allegations.
 
 ## Have a place to rent?

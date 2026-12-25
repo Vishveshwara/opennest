@@ -1,6 +1,6 @@
 # OpenNest authentication decisions
 
-On 10 November 2026 the maintainer selected Telegram Bot API as OpenNest's only authentication method, replacing the earlier Google OIDC design. Google routes, OAuth client dependencies, credential configuration, and login handlers are removed. Spring Security and backend-owned Redis sessions remain. [Telegram setup and Postman guide](TELEGRAM_HANDOFF.md) describes the current flow.
+On 25 December 2026 the maintainer approved optional linked Google sign-in. Telegram remains the signup method. After linking, either provider authenticates the same account with identical permissions. Users can keep signing in with Google without opening Telegram again. Spring Security and backend-owned Redis sessions remain.
 
 ## Login and account identity
 
@@ -14,11 +14,30 @@ The maintainer approved this contact evidence on 9 November 2026 and its use as 
 
 Account identity is issuer https://telegram.org plus the validated Telegram sender ID. Typed phones, display names, usernames, or email never select or merge users. After valid OTP verification, a new user receives NAME_REQUIRED while still anonymous. The original browser submits a fullName of 1..120 normalized Unicode code points with the same challenge/code to create the account and authenticate. Existing Telegram-linked or unambiguously recovered accounts sign in directly and retain their existing name. No account-existence lookup is exposed before OTP verification. Returning login must match the existing verified contact; contact replacement and identity linking are outside this flow. A phone already held by another account conflicts without disclosing that account.
 
+## Linked Google sign-in
+
+In **My account**, choose **Link Google account** after signing in with Telegram. Choose the Google account you want to use and return to OpenNest. Future visits can use **Continue with Google** or Telegram. Neither method changes the account ID, contact verification, profile, listings, quotas, reviews or admin eligibility. Google sign-in never calls the Telegram bot.
+
+- `GET /api/v1/auth/google` reports `enabled`, `linked` and `canManage`. Anonymous callers receive only availability with both account flags false.
+- Anonymous `POST /api/v1/auth/google/login` starts returning login. Authenticated `POST /api/v1/auth/google/link` and `POST /api/v1/auth/google/replace` start explicit linking and replacement. All require the session cookie and CSRF. Navigate the browser to the returned `url`.
+- `GET /api/v1/auth/google/callback` validates the original session, purpose, five-minute single-use state, authorization code with S256 PKCE, ID token signature, Google issuer, client audience, authorized party, dates, nonce and stable subject. Only the openid scope is requested. No email matching or token persistence. The fixed frontend redirect carries an outcome. Only the authenticated profile establishes login.
+- A recent sign-in within 15 minutes by either method is required to manage links. If prompted, sign out and sign in again with either available method. Replacement commits atomically. Conflicts preserve the prior link. A new link ID revokes previous Google sessions on their next request.
+- CSRF-protected `POST /api/v1/auth/google/unlink` removes the active link, returning `signedOut`. It also signs out the current browser if using Google. Removing Google entirely leaves Telegram as the only login method. Use replacement instead to keep Google access.
+- V14 leaves historical rows inactive. Only proving the Google subject from the same verified OpenNest account can activate an old row. Conflicts never move identities. Current stored contact provenance and the Telegram identity must still match. No live Telegram proof is required for Google access.
+
+### Google configuration
+
+Google is off by default. Register a separate Google web application client per environment. Use the exact backend origin from `OPENNEST_BACKEND_ORIGIN` followed by `/api/v1/auth/google/callback` as the authorized redirect URI. For example, use `http://localhost:8080/api/v1/auth/google/callback` locally with `http://localhost:3000` as the frontend. Use the configured origins consistently so the original session cookie accompanies the callback. Use verified, same-site HTTPS hosts in production. Keep callback query strings out of access logs, tracing and analytics.
+
+Set `OPENNEST_GOOGLE_CLIENT_ID`, `OPENNEST_GOOGLE_CLIENT_SECRET` and `OPENNEST_GOOGLE_AUTH_ENABLED=true` only on the backend alongside the existing Telegram configuration. Use a private environment file locally and a secret store on hosted services. Restart the backend. The frontend reads availability from the API. Live Google and hosted configuration remain unverified.
+
+[Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) and [OAuth security best practices](https://www.rfc-editor.org/rfc/rfc9700.html) describe the provider flow and security controls.
+
 ## Preserving existing data
 
 V1 through V4 and all existing accounts/listings remain intact. A single existing verified contact receipt for a Telegram sender can establish that user's Telegram identity during successful OTP completion. Ambiguous legacy receipts conflict; an account with only an old provider identity requires a separately reviewed recovery process. There is no email/phone auto-linking or anonymous migration endpoint.
 
-The Redis namespace changes to opennest:<realm>:telegram-auth:v1:sessions, invalidating old provider sessions. Reverting application code must use its own session namespace and retain V5; rollback must not drop private receipts or restore obsolete authentication as an unreviewed production option.
+The Redis namespace changes to opennest:<realm>:auth:v2:sessions, invalidating old provider sessions. Reverting application code must use its own session namespace and retain V14 and earlier migrations; rollback must not drop private receipts or restore obsolete authentication as an unreviewed production option.
 
 V5 adds short-lived telegram_login_receipts for safe completion retries while the original challenge remains valid. PostgreSQL advisory locks serialize each challenge and Telegram identity, followed by the user-row lock. User, identity, verified contact, current contact receipt, and login receipt commit together. A database rollback keeps the Redis claim retryable. Committed receipts permit same-session retries after Redis challenge loss. The controller carries private retry binding across session rotation. Expired receipts are ignored immediately and deleted hourly.
 
@@ -28,13 +47,13 @@ Sessions are opaque, HttpOnly, host-only, SameSite=Lax, Secure in production or 
 
 Telegram authentication requires explicit OPENNEST_TELEGRAM_AUTH_ENABLED=true. When disabled, anonymous listing browsing remains available with exact-origin CORS while owner/account routes stay denied. Untrusted headers never select stores or grant access.
 
-Publication still requires verified +91 contact, required validated images, ownership, and the transactional five-listing quota. Telegram signup verifies contact before creating an authenticated user, but the publication gate remains necessary for legacy and fabricated test accounts. Browsing needs no login. Owners without Telegram cannot authenticate through this selected method.
+Publication still requires verified +91 contact, required validated images, ownership, and the transactional five-listing quota. Telegram signup verifies contact before creating an authenticated user, but the publication gate remains necessary for legacy and fabricated test accounts. Browsing needs no login. Google sign-in requires an existing explicit link.
 
 Production requires secret-authenticated HTTPS webhooks. Explicit development polling uses one leased consumer and persisted offsets; it refuses an existing webhook and is forbidden in production. Console OTP, password, Basic, automatic webhook login, WhatsApp, SMS, and paid Gateway fallbacks are unavailable. Provider/dependency outages fail closed with fixed safe errors.
 
 ### Site administrators
 
-`OPENNEST_ADMIN_ACCOUNT_IDS` is a server-only, comma-separated list of OpenNest account UUIDs. It defaults to empty. Each admin request requires an authenticated Telegram session, an allowlisted UUID, and a current verified contact receipt matching the account and its Telegram identity. The private `GET /api/v1/users/me` response exposes `isAdmin` for the account page. Admin mutations under `/api/v1/admin/**` require CSRF.
+`OPENNEST_ADMIN_ACCOUNT_IDS` is a server-only, comma-separated list of OpenNest account UUIDs. It defaults to empty. Each admin request requires an authenticated session from either provider, an allowlisted UUID, and a current verified contact receipt matching the account and its Telegram identity. The private `GET /api/v1/users/me` response exposes `isAdmin` for the account page. Admin mutations under `/api/v1/admin/**` require CSRF.
 
 To grant access, confirm the intended person has signed in using Telegram with their verified contact on the target deployment. Obtain their OpenNest `id` from their own authenticated `GET /api/v1/users/me` response or through authorized private database access. Enter just that UUID for a sole admin. To add admins, append their verified account UUIDs separated by commas. To revoke access, remove the UUID and restart the backend with the updated setting. Existing sessions are evaluated against the new configuration on subsequent requests. Keep UUIDs in service configuration and use different values for separate environments.
 

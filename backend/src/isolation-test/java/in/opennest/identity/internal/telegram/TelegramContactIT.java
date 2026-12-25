@@ -14,6 +14,8 @@ import javax.imageio.ImageIO;
 import in.opennest.OpenNestApplication;
 import in.opennest.common.RequestFailure;
 import in.opennest.identity.IdentityAccounts;
+import in.opennest.identity.internal.google.ControlledGoogle;
+import in.opennest.identity.internal.persistence.GoogleLinks;
 import in.opennest.identity.internal.security.SessionPrincipal;
 import in.opennest.listing.internal.TelegramListingStorageFixture;
 import org.junit.jupiter.api.*;
@@ -228,11 +230,122 @@ class TelegramContactIT {
         assertThat(ordinary.isAdmin()).isFalse();
         assertThat(ordinary.send("POST", path, null, true).statusCode()).isEqualTo(403);
 
-        externalListingLifecycle(admin, ordinary);
+        google(admin, "link", "admin", "linked");
+        var viaGoogle = new Browser(0);
+        google(viaGoogle, "login", "admin", "success");
+        assertThat(viaGoogle.profile()).isEqualTo(admin.profile());
+        assertThat(viaGoogle.send("POST", path, null, true).statusCode()).isEqualTo(404);
+        externalListingLifecycle(viaGoogle, ordinary);
 
         jdbc(0).update("delete from contact_verifications where user_id=?", ADMIN_ACCOUNT);
         assertThat(admin.isAdmin()).isFalse();
         assertThat(admin.send("POST", path, null, true).statusCode()).isEqualTo(403);
+    }
+
+    private static final String GOOGLE = "/api/v1/auth/google/";
+
+    private String startGoogle(Browser browser, String action, String subject, String fault) throws Exception {
+        var response = browser.send("POST", GOOGLE + action, "{}", true);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return apps.getFirst().getBean(ControlledGoogle.class).callback(json.readTree(response.body()).get("url").asString(), subject, fault);
+    }
+
+    private void callback(Browser browser, String callback, String outcome) throws Exception {
+        var response = browser.send("GET", callback, null, false);
+        assertThat(response.statusCode()).isEqualTo(303);
+        assertThat(response.headers().firstValue("Location").orElseThrow()).endsWith("?google=" + outcome);
+        assertThat(response.headers().firstValue("Referrer-Policy")).contains("no-referrer");
+    }
+
+    private void google(Browser browser, String action, String subject, String outcome) throws Exception {
+        callback(browser, startGoogle(browser, action, subject, ""), outcome);
+        browser.refreshCsrf();
+    }
+
+    @Test void googleOnlySignsInExplicitlyLinkedAccountsAndRevokesOldSessions() throws Exception {
+        var owner = loginBrowser();
+        var other = loginBrowser();
+        var guest = new Browser(0);
+        var disabled = new Browser(1);
+        var stale = new Browser(0);
+        stale.cookie = sessionCookie(apps.getFirst().getBean(RedisSessionRepository.class),
+                new SessionPrincipal(owner.account(), "production:primary", Instant.now().minusSeconds(901)), 0);
+        stale.refreshCsrf();
+        assertThat(stale.send("POST", GOOGLE + "link", "{}", true).statusCode()).isEqualTo(403);
+        assertThat(json.readTree(disabled.send("GET", "/api/v1/auth/google", null, false).body()).get("enabled").asBoolean()).isFalse();
+        assertThat(disabled.send("POST", GOOGLE + "login", "{}", true).statusCode()).isNotEqualTo(200);
+        assertThat(guest.send("POST", GOOGLE + "link", "{}", true).statusCode()).isEqualTo(401);
+        assertThat(owner.send("POST", GOOGLE + "link", "{}", false).statusCode()).isEqualTo(403);
+        assertThat(owner.send("POST", GOOGLE + "login", "{}", true).statusCode()).isEqualTo(409);
+        jdbc(0).update("insert into auth_identities(id,user_id,issuer,subject) values (?,?,'https://accounts.google.com',?)",
+                UUID.randomUUID(), owner.account(), "legacy-google");
+        google(guest, "login", "legacy-google", "unlinked");
+        google(guest, "login", "unknown", "unlinked");
+        assertThat(guest.send("GET", "/api/v1/users/me", null, false).statusCode()).isEqualTo(401);
+        String grant = startGoogle(owner, "link", "legacy-google", "");
+        callback(other, grant, "failed");
+        callback(owner, grant, "linked");
+        callback(owner, grant, "failed");
+        google(other, "link", "legacy-google", "failed");
+        google(other, "link", "taken", "linked");
+        String oldCookie = guest.cookie;
+        String oldCsrf = guest.csrf;
+        google(guest, "login", "legacy-google", "success");
+        assertThat(guest.cookie.equals(oldCookie)).isFalse();
+        assertThat(guest.csrf.equals(oldCsrf)).isFalse();
+        assertThat(guest.profile()).isEqualTo(owner.profile());
+        var second = new Browser(0);
+        google(second, "login", "legacy-google", "success");
+        google(guest, "replace", "taken", "failed");
+        assertThat(guest.account()).isEqualTo(owner.account());
+        google(guest, "replace", "new-google", "linked");
+        assertThat(guest.account()).isEqualTo(owner.account());
+        assertThat(second.send("GET", "/api/v1/users/me", null, false).statusCode()).isEqualTo(401);
+        var fresh = new Browser(0);
+        google(fresh, "login", "legacy-google", "unlinked");
+        google(fresh, "login", "new-google", "success");
+        assertThat(guest.send("POST", GOOGLE + "unlink", "{}", false).statusCode()).isEqualTo(403);
+        assertThat(guest.send("POST", GOOGLE + "unlink", "{}", true).statusCode()).isEqualTo(200);
+        assertThat(fresh.send("GET", "/api/v1/users/me", null, false).statusCode()).isEqualTo(401);
+        assertThat(guest.send("GET", "/api/v1/users/me", null, false).statusCode()).isEqualTo(401);
+        owner.account();
+    }
+
+    @Test void googleRejectsInvalidTokensAndWrongOrExpiredState() throws Exception {
+        var owner = loginBrowser();
+        for (String fault : List.of("nonce", "signature", "audience", "issuer", "expired"))
+            callback(owner, startGoogle(owner, "link", "invalid-subject", fault), "failed");
+        String grant = startGoogle(owner, "link", "invalid-subject", "");
+        callback(owner, grant + "&state=other", "failed");
+        challenges().redis.delete("opennest:production:primary:google:" + grant.split("state=")[1].split("&")[0]);
+        callback(owner, grant, "failed");
+        assertThat(apps.getFirst().getBean(GoogleLinks.class).current(owner.account())).isEmpty();
+    }
+
+    @Test void concurrentGoogleLinksCannotShareAnAccountOrSubject() throws Exception {
+        var links = apps.getFirst().getBean(GoogleLinks.class);
+        UUID first = complete(ready()), second = complete(ready());
+        for (boolean sameAccount : List.of(true, false)) {
+            var gate = new CountDownLatch(1);
+            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                var futures = new ArrayList<Future<Boolean>>();
+                for (int i = 0; i < 2; i++) {
+                    UUID user = sameAccount || i == 0 ? first : second;
+                    String subject = sameAccount ? "racing-" + i : "shared-google";
+                    futures.add(pool.submit(() -> {
+                        gate.await();
+                        try { links.link(user, null, subject); return true; }
+                        catch (RequestFailure conflict) {
+                            assertThat(conflict.kind()).isEqualTo(RequestFailure.Kind.CONFLICT);
+                            return false;
+                        }
+                    }));
+                }
+                gate.countDown();
+                assertThat(futures.getFirst().get()).isNotEqualTo(futures.getLast().get());
+                if (sameAccount) links.unlink(first, links.current(first).orElseThrow());
+            }
+        }
     }
 
     private void externalListingLifecycle(Browser admin, Browser ordinary) throws Exception {
@@ -816,14 +929,14 @@ class TelegramContactIT {
 
     @Test void legacySessionNamespaceCannotReplayAgainstTelegramAuthentication() throws Exception {
         String namespace = apps.getFirst().getEnvironment().getRequiredProperty("spring.session.redis.namespace");
-        assertThat(namespace).isEqualTo("opennest:production:primary:telegram-auth:v1:sessions");
+        assertThat(namespace).isEqualTo("opennest:production:primary:auth:v2:sessions");
         String cookie = sessionCookie(apps.getFirst().getBean(RedisSessionRepository.class),
                 new SessionPrincipal(owner(0), "production:primary", Instant.now()), 0);
         String sessionId = new String(Base64.getDecoder().decode(cookie.substring(cookie.indexOf('=') + 1)), StandardCharsets.UTF_8);
         var keys = challenges().redis.keys(namespace + "*:" + sessionId);
         assertThat(keys).hasSize(1);
         String currentKey = keys.iterator().next();
-        String legacyKey = currentKey.replace(":telegram-auth:v1", "");
+        String legacyKey = currentKey.replace(":auth:v2", "");
         challenges().redis.rename(currentKey, legacyKey);
         assertThat(raw("GET", "/api/v1/users/me", cookie, null, null).statusCode()).isEqualTo(401);
         assertThat(challenges().redis.hasKey(legacyKey)).isTrue();
@@ -1128,6 +1241,9 @@ class TelegramContactIT {
     private Map<String, String> settings(int target) {
         return Map.ofEntries(Map.entry("server.port", "0"), Map.entry("server.address", "127.0.0.1"), Map.entry("OPENNEST_ENVIRONMENT", target == 0 ? "PRODUCTION" : "DEVELOPMENT"),
                 Map.entry("OPENNEST_BACKEND_ORIGIN", "https://api.opennest.example.invalid"), Map.entry("OPENNEST_FRONTEND_ORIGIN", "https://opennest.example.invalid"),
+                Map.entry("OPENNEST_GOOGLE_AUTH_ENABLED", Boolean.toString(target == 0)),
+                Map.entry("OPENNEST_GOOGLE_CLIENT_ID", "fabricated.apps.googleusercontent.com"),
+                Map.entry("OPENNEST_GOOGLE_CLIENT_SECRET", UUID.randomUUID().toString()),
                 Map.entry("OPENNEST_ADMIN_ACCOUNT_IDS", target == 0 ? ADMIN_ACCOUNT.toString() : ""),
                 Map.entry("DB_HOST", databases.get(target).getHost()), Map.entry("DB_PORT", databases.get(target).getMappedPort(5432).toString()),
                 Map.entry("DB_NAME", databases.get(target).getDatabaseName()), Map.entry("DB_USER", databases.get(target).getUsername()), Map.entry("DB_PASSWORD", databases.get(target).getPassword()),
@@ -1137,6 +1253,7 @@ class TelegramContactIT {
     }
     @TestConfiguration(proxyBeanMethods = false)
     static class BotConfiguration {
+        @Bean @Primary ControlledGoogle controlledGoogle() throws Exception { return new ControlledGoogle(); }
         @Bean @Primary ControlledTelegram controlledTelegram() { return new ControlledTelegram(); }
         @Bean LettuceClientConfigurationBuilderCustomizer boundedRedisCommands() {
             return builder -> builder.commandTimeout(Duration.ofMillis(400)).shutdownTimeout(Duration.ZERO);

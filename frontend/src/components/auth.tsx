@@ -13,6 +13,7 @@ import {
 import { errorMessage } from "@/lib/api";
 import { safeReturnPath } from "@/lib/search";
 import { useSession } from "./session";
+import { GoogleAuth, googleReturnPath } from "./google-auth";
 import { Button } from "./ui/button";
 import { Notice, TrustBadge } from "./common";
 
@@ -36,6 +37,13 @@ export function Login() {
     [operation, setOperation] = useState<"IDLE" | "STARTING" | "COMPLETING" | "RESENDING">("IDLE"),
     [expired, setExpired] = useState(false);
   const busy = operation !== "IDLE";
+  const googleResult = params.get("google");
+  useEffect(() => {
+    if (account && googleResult === "success") {
+      router.replace(googleReturnPath());
+      router.refresh();
+    }
+  }, [account, googleResult, router]);
   const startToken = challenge ? new URL(challenge.botUrl).searchParams.get("start") : null;
   const startCommand = startToken && /^[A-Za-z0-9_-]{43}$/.test(startToken)
     ? `/start ${startToken}`
@@ -239,15 +247,14 @@ export function Login() {
           <br />A new beginning.
         </h1>
         <p>
-          Sign in with your Telegram account to connect with owners, share
+          Sign in to connect with owners, share
           reviews, or list a place of your own.
         </p>
         <div className="auth-note">
           <ShieldCheck size={23} />
           <p>
-            Your Telegram contact and the code entered here establish your
-            OpenNest session. This verifies account contact access, not property
-            ownership.
+            New here? Create your account with Telegram. This confirms access
+            to your Telegram contact. Property ownership is unverified.
           </p>
         </div>
       </div>
@@ -260,6 +267,7 @@ export function Login() {
             ? "Create your OpenNest account"
             : "Welcome to OpenNest"}
         </h2>
+        {!challenge && <GoogleAuth disabled={busy} returnTo={safeReturnPath(params.get("returnTo"))} />}
         <p>
           {completion === "NAME_REQUIRED"
             ? "Your Telegram code is confirmed. Add your name to finish signing up."
@@ -461,7 +469,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           <Link
             href={`/login?returnTo=${encodeURIComponent(typeof window === "undefined" ? "/my-listings" : window.location.pathname + window.location.search)}`}
           >
-            Sign in with Telegram
+            Continue to sign in
           </Link>
         </Button>
       </div>
@@ -508,6 +516,7 @@ export function AccountView() {
               Contact verification proves Telegram account contact access. It
               does not prove property ownership or fresh SIM possession.
             </p>
+            <GoogleAuth key={account.id} />
             <Button asChild>
               <Link href="/my-listings">
                 Manage my listings

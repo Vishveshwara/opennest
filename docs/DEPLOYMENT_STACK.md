@@ -13,7 +13,7 @@ For production admin configuration on the VM, follow the [administrator setup](A
 | Durable data | Dedicated Supabase PostgreSQL database with PostGIS in `public` | Spring connects over hostname-verified TLS. Flyway runs at startup and Hibernate validates the result. Local integration tests use PostgreSQL 17/PostGIS 3.5. Verify the hosted versions on the selected project. |
 | Sessions and Telegram challenges | Redis on Oracle Cloud | Exercise Spring Session, expiry and failure handling against the deployed store. |
 | Photos | Two private Cloudflare R2 buckets | The API signs short-lived URLs. The browser uploads to staging, the backend validates and finalizes, and readers fetch signed final images. |
-| Identity and maps | Telegram Bot API and optional MapTiler | The hosted bot calls the backend webhook. The frontend gets an origin-restricted browser map key. Overpass enrichment stays disabled. |
+| Identity and maps | Telegram Bot API, optional linked Google OIDC and optional MapTiler | The hosted bot calls the backend webhook. The frontend gets an origin-restricted browser map key. Overpass enrichment stays disabled. |
 
 The Dockerfile includes the Linux native AVIF decoder runtime and runs as a non-root user. The [repository workflows](../.github/workflows) verify code and local infrastructure. Hosting configuration, production promotion and recovery procedures still require operator setup. Keep source for the deployed revision available under AGPL-3.0-only and distribute the [third-party notices](THIRD_PARTY_NOTICES.md).
 

@@ -186,6 +186,26 @@ test("public search works without JavaScript at a narrow viewport", async ({ bro
 
 const ownerPhone = "+910000000001",
   seekerPhone = "+910000000002";
+async function controlledProvider(
+  request: APIRequestContext,
+  provider: "telegram" | "google",
+  data: Record<string, string | null>,
+) {
+  const origin = new URL(process.env.E2E_CONTROL_ORIGIN ?? "");
+  origin.hostname = "127.0.0.1";
+  const response = await request.post(new URL("/" + provider, origin).href, {
+    headers: {
+      "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "",
+      Connection: "close",
+    },
+    data,
+  }).catch(() => {
+    throw new Error("The local sign-in simulator could not be reached.");
+  });
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
 async function signIn(
   page: Page,
   request: APIRequestContext,
@@ -197,15 +217,8 @@ async function signIn(
   const link = page.getByRole("link", { name: "Open Telegram" });
   await expect(link).toBeVisible();
   const botUrl = await link.getAttribute("href");
-  const response = await request.post(
-    `${process.env.E2E_CONTROL_ORIGIN}/telegram`,
-    {
-      headers: { "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "" },
-      data: { botUrl, phoneNumber },
-    },
-  );
-  expect(response.ok()).toBe(true);
-  const { code } = z.object({ code: z.string() }).parse(await response.json());
+  const result = await controlledProvider(request, "telegram", { botUrl, phoneNumber });
+  const { code } = z.object({ code: z.string() }).parse(result);
   await page.getByLabel("Telegram code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const name = page.getByLabel("Full name", { exact: true });
@@ -217,6 +230,27 @@ async function signIn(
   }
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
+
+test("Google signs into the same account after one Telegram signup", async ({ page, request }) => {
+  await page.route("https://accounts.google.com/**", async (route) => {
+    const result = await controlledProvider(request, "google", { googleUrl: route.request().url() });
+    const { location } = z.object({ location: z.url() }).parse(result);
+    await route.fulfill({ status: 302, headers: { location } });
+  });
+  await signIn(page, request, "+910000000004");
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Link Google account" }).click();
+  await expect(page.getByText("Google account linked.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await page.goto("/login?returnTo=/account");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
+  await expect(page.getByText("+910000000004", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Unlink Google" }).click();
+  await page.getByRole("button", { name: "Confirm unlink" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Telegram" })).toBeVisible();
+});
 
 async function image(page: Page, width = 40, height = 40) {
   const base64 = await page.evaluate(

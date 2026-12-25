@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import com.sun.net.httpserver.HttpExchange;
 import in.opennest.OpenNestApplication;
+import in.opennest.identity.internal.google.ControlledGoogle;
 import in.opennest.listing.internal.FrontendStorageFixture;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.AfterAll;
@@ -70,7 +71,8 @@ class FrontendBrowserHarness {
                 .run(settings().entrySet().stream().map(entry -> "--" + entry.getKey() + "=" + entry.getValue()).toArray(String[]::new));
         seedPublicSearch();
         seedAdmin();
-        app.getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/telegram", this::telegram);
+        app.getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/telegram", this::provider);
+        app.getBean(FrontendStorageFixture.BrowserStorage.class).server().createContext("/google", this::provider);
     }
 
     @AfterAll void close() {
@@ -102,7 +104,7 @@ class FrontendBrowserHarness {
         } finally { if (process.isAlive()) process.descendants().forEach(ProcessHandle::destroyForcibly); process.destroyForcibly(); output.shutdownNow(); }
     }
 
-    private void telegram(HttpExchange exchange) throws IOException {
+    private void provider(HttpExchange exchange) throws IOException {
         try (exchange) {
             String supplied = exchange.getRequestHeaders().getFirst("X-Control-Secret");
             if (!exchange.getRequestMethod().equals("POST") || supplied == null
@@ -113,6 +115,11 @@ class FrontendBrowserHarness {
                 byte[] bytes = exchange.getRequestBody().readNBytes(8193);
                 if (bytes.length > 8192) { reply(exchange, 413, Map.of("status", "REJECTED")); return; }
                 var body = json.readTree(bytes);
+                if (body.has("googleUrl")) {
+                    String path = app.getBean(ControlledGoogle.class).callback(body.get("googleUrl").asString(), "browser-member", "");
+                    reply(exchange, 200, Map.of("location", apiOrigin + path));
+                    return;
+                }
                 String number = body.path("phoneNumber").asString("");
                 var link = URI.create(body.path("botUrl").asString(""));
                 String query = link.getRawQuery();
@@ -197,6 +204,9 @@ class FrontendBrowserHarness {
         result.put("REDIS_PORT", redis.getMappedPort(6379).toString());
         result.put("REDIS_PASSWORD", "fabricated-browser-cache");
         result.put("OPENNEST_TELEGRAM_AUTH_ENABLED", "true");
+        result.put("OPENNEST_GOOGLE_AUTH_ENABLED", "true");
+        result.put("OPENNEST_GOOGLE_CLIENT_ID", "fabricated.apps.googleusercontent.com");
+        result.put("OPENNEST_GOOGLE_CLIENT_SECRET", UUID.randomUUID().toString());
         result.put("OPENNEST_ADMIN_ACCOUNT_IDS", ADMIN_ACCOUNT.toString());
         result.put("OPENNEST_TELEGRAM_POLLING_ENABLED", "false");
         result.put("OPENNEST_STORAGE_ENABLED", "false");
@@ -220,6 +230,9 @@ class FrontendBrowserHarness {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class BotConfiguration {
+        @Bean @Primary ControlledGoogle frontendGoogle(org.springframework.core.env.Environment environment) throws Exception {
+            return new ControlledGoogle(environment.getRequiredProperty("OPENNEST_BACKEND_ORIGIN") + "/api/v1/auth/google/callback");
+        }
         @Bean @Primary ControlledTelegram frontendControlledTelegram() { return new ControlledTelegram(); }
     }
 
