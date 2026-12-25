@@ -123,6 +123,8 @@ Visit `http://localhost:3000`. Search with the city blank, then try a city and c
 
 ## 5. Test authenticated behavior
 
+**Optional Google login.** After setting up the host Telegram launcher, follow the [Google configuration guide](AUTHENTICATION.md#google-configuration) with the localhost client and restart the launcher. Sign in with Telegram once, link Google in My account, log out, then sign in through Google. Confirm the same profile and listings. Use a separate test account to check replacement and unlinking. Live provider verification is pending.
+
 **Real Telegram on a workstation.** Use a dedicated local bot if you need to test actual Telegram contact sharing and delivery. Stop the `api` container first to release 8080, leave PostGIS and Redis running, then start the host Java launcher in the repository root:
 
 ```powershell

@@ -31,7 +31,7 @@ public class IdentityEnvironmentPostProcessor implements EnvironmentPostProcesso
         environment.getPropertySources().addFirst(new MapPropertySource("opennestIdentityPolicy", Map.of(
                 "opennest.identity.telegram-enabled", settings.telegramEnabled(),
                 "opennest.identity.sessions-enabled", sessions,
-                "spring.session.redis.namespace", "opennest:" + IdentitySettings.realm(environment) + ":telegram-auth:v1:sessions",
+                "spring.session.redis.namespace", "opennest:" + IdentitySettings.realm(environment) + ":auth:v2:sessions",
                 "spring.session.timeout", "30m",
                 "spring.session.redis.repository-type", "default",
                 "spring.session.redis.flush-mode", "on_save",

@@ -69,7 +69,7 @@ try {
     if ([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($settingsPath)) -ne $original) { throw 'The private .env changed during setup; retry to preserve those changes.' }
     [System.IO.File]::WriteAllLines($temporaryPath, $result, (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::Replace($temporaryPath, $settingsPath, [System.Management.Automation.Language.NullString]::Value)
-    Write-Host 'OpenNest Telegram-only authentication settings saved privately. No messages were sent and no webhook was changed.'
+    Write-Host 'OpenNest Telegram authentication settings saved privately. No messages were sent and no webhook was changed.'
     Write-Host 'Start the app with: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-local.ps1 -Build'
 } finally {
     $botToken = $null

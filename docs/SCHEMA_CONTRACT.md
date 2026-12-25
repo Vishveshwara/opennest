@@ -14,6 +14,8 @@ The V1 schema, V2 indexes, and Hibernate mappings were verified on isolated Post
 
 The [listing model](LISTING_MODEL.md), [search contract](LISTING_SEARCH.md), and [authentication decisions](AUTHENTICATION.md) remain authoritative for feature behavior. Production and development use identical migrations against their configured databases. The application determines its database at startup.
 
+V14 adds one JDBC-owned nullable UUID, `auth_identities.google_link_id`, bringing the total to 118 columns. A check limits non-null values to the canonical Google issuer. The partial unique index `ix_auth_identities_google_link` allows one active Google identity per user. Existing issuer/subject uniqueness prevents sharing one Google identity between users. Historical rows stay inactive until explicitly linked. Each link gets a fresh UUID to invalidate superseded sessions.
+
 ## Storage conventions
 
 - Eleven application tables live in public. V1 creates users, auth_identities, properties, property_images, contact_reveals, and owner_reviews. Later migrations add contact_verifications, telegram_login_receipts, sandbox_state, listing_records, and listing_object_deletions. Flyway history and PostGIS objects are additional infrastructure.

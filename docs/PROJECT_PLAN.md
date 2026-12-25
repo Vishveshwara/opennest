@@ -22,7 +22,7 @@ This plan defines OpenNest's proposed India-wide launch. Phase 0 provides docume
 - Java 25 is the backend target, confirmed on 22 October 2026; it supersedes the earlier Java target. The supplied backend POM already requests Java 25.
 - Maximum five ACTIVE/FULL_OCCUPIED listings per owner; PAUSED listings do not count.
 - No chat or WebSockets. Authenticated users may reveal ten distinct listing contacts per India calendar day.
-- Authentication: Telegram Bot API is the only login method by maintainer decision on 10 November 2026. A native private self-contact +91 match and OTP entered in the initiating browser establish the backend-owned session. This evidence was approved on 9 November; it does not prove fresh SIM possession or property ownership. No Google login, console provider, or webhook-only approval. See [Authentication decisions](AUTHENTICATION.md) and [Telegram setup](TELEGRAM_HANDOFF.md).
+- Authentication decision on 25 December 2026. Telegram private +91 contact and original-browser OTP remain required for signup. Members can explicitly link one Google account. Subsequent Google sign-in needs no further Telegram interaction and grants exactly the same permissions. [Authentication decisions](AUTHENTICATION.md)
 - Successful Telegram OTP completion atomically creates/resolves the account and verified contact. Browsing remains public. PAUSED drafts/uploads require authentication; publication separately enforces contact, required images, ownership, and quota. Accounts without Telegram cannot authenticate through this selected method.
 - PG_HOSTEL rent is INR per person/month; FLAT supports ENTIRE_FLAT at a per-property quote and ROOM at a per-room quote. Individual flat rooms and per-room pricing were confirmed on 22 October 2026. Whole-flat availability uses a boolean; ROOM/PG inventory counts rooms, not beds or people. See [listing modes and inventory](LISTING_MODEL.md).
 - Owners set the number of people allowed: maxOccupants for an entire flat, maxSharingPerRoom for each offered room. Display capacity alongside price; changing capacity must not multiply a flat-room quote or change vacancy automatically.
@@ -118,7 +118,11 @@ The clean local Java 25/Linux amd64 Docker gate passed 450 tests after review co
 
 The current agreed limits are 20 retained listings per owner, 20 images per listing, 60 image reservations per owner per rolling 24 hours, ten-minute upload URLs, and five-minute private read URLs. The 17 November 2026 follow-up supersedes the 12 November full-resolution lossless WebP writer: browser sources remain capped at 40,000,000 bytes, while new AVIF output fits within 2,048 pixels per side, with a soft 1 MB target and no product byte cap. The subsequent maintainer correction removed the original 4 MB output limit; shared transport/memory checks still apply. AVIF quality 60, then one quality-45 retry when needed, trades original resolution/losslessness for smaller uploads and bounded server decoding. Existing JPEG/PNG/WebP metadata bounds and stored images remain supported. Cleanup runs hourly with a 24-hour object grace period and seven-day rejected-reservation retention. No draft is automatically deleted. Text/price edits, image replacement/removal, listing deletion, phone verification, frontend work, interactions remain outside Phase 3.
 
-### Phase 3A Telegram-only authentication
+### Linked Google sign-in
+
+The December decision supersedes the November single-provider restriction. V14 enables explicit Google links without activating legacy identities. Existing users, listings and permissions remain attached to the original account. Hosted client setup and live verification are pending.
+
+### Phase 3A Telegram-only authentication (historical)
 
 The maintainer selected Telegram Bot API as the only authentication system on 10 November 2026. The private local bot token is configured; getMe/getWebhookInfo checks passed, explicit local polling is enabled, and old provider settings were removed. No live message, OTP login, webhook registration, tunnel, or hosted deployment was performed.
 

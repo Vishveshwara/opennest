@@ -5,6 +5,8 @@ import java.util.List;
 import in.opennest.common.HttpFailureResponse;
 import in.opennest.identity.internal.configuration.IdentitySettings;
 import in.opennest.identity.internal.persistence.AdminAccounts;
+import in.opennest.identity.internal.persistence.GoogleLinks;
+import org.springframework.beans.factory.ObjectProvider;
 import in.opennest.identity.internal.telegram.TelegramSettings;
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -76,8 +78,9 @@ class IdentitySecurityConfiguration {
      * Configures route authorization, CSRF, isolated sessions and fixed safe errors for the selected identity mode.
      */
     @Bean SecurityFilterChain identitySecurity(HttpSecurity http, Environment environment, HttpFailureResponse errors,
-            Clock clock, CorsConfigurationSource identityCors, org.springframework.beans.factory.ObjectProvider<TelegramSettings> telegramProvider,
-            HttpSessionSecurityContextRepository identityContexts, AdminAccounts admins) throws Exception {
+            Clock clock, CorsConfigurationSource identityCors, ObjectProvider<TelegramSettings> telegramProvider,
+            HttpSessionSecurityContextRepository identityContexts, AdminAccounts admins,
+            ObjectProvider<GoogleLinks> google) throws Exception {
         var corsFilter = new CorsFilter(identityCors);
         corsFilter.setCorsProcessor(new DefaultCorsProcessor() {
             @Override protected void rejectRequest(ServerHttpResponse response) throws java.io.IOException {
@@ -91,6 +94,10 @@ class IdentitySecurityConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/auth/telegram/challenges/*").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/auth/telegram/challenges", "/api/v1/auth/telegram/challenges/*/complete", "/api/v1/auth/telegram/challenges/*/resend").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/google", "/api/v1/auth/google/callback").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/auth/google/login").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/auth/google/link",
+                        "/api/v1/auth/google/replace", "/api/v1/auth/google/unlink").authenticated()
                 .requestMatchers(webhook).permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/interactions/listings/*/reviews").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/interactions/listings/*/state").authenticated()
@@ -115,7 +122,7 @@ class IdentitySecurityConfiguration {
                 .securityContext(context -> context.securityContextRepository(identityContexts))
                 .sessionManagement(sessions -> sessions.sessionFixation(fixation -> fixation.changeSessionId()))
                 .addFilterAt(corsFilter, CorsFilter.class)
-                .addFilterAfter(new SessionPolicyFilter(IdentitySettings.realm(environment), clock, errors), CorsFilter.class)
+                .addFilterAfter(new SessionPolicyFilter(IdentitySettings.realm(environment), clock, errors, google.getIfAvailable()), CorsFilter.class)
                 .exceptionHandling(failures -> failures
                         .authenticationEntryPoint((request, response, failure) -> errors.write(response, 401))
                         .accessDeniedHandler((request, response, failure) -> errors.write(response, 403)))

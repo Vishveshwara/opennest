@@ -36,14 +36,14 @@ Do not share Postman exports containing real contacts, codes, cookies, or secret
 
 | Setting | Behavior |
 | --- | --- |
-| OPENNEST_TELEGRAM_AUTH_ENABLED | Default false; set true to enable. Explicit sole-provider opt-in, PRIMARY only |
+| OPENNEST_TELEGRAM_AUTH_ENABLED | Default false; set true to enable. Signup and session opt-in, PRIMARY only |
 | OPENNEST_TELEGRAM_POLLING_ENABLED | Default false; set true to enable. Explicit development polling; false selects webhooks |
 | TELEGRAM_BOT_USERNAME | Bot username discovered by setup |
 | TELEGRAM_BOT_TOKEN | Private BotFather token |
 | TELEGRAM_WEBHOOK_SECRET | Independent 32 to 256 safe-character secret |
 | TELEGRAM_OTP_HMAC_KEY | Independent secret, at least 32 UTF-8 bytes |
 
-Production forbids polling and sandbox secrets. Retired sandbox bot credentials cause production startup to fail. Removed Google enablement and OTP_PROVIDER/CONSOLE_DEV are rejected. Origins remain exact, separately configured backend/frontend values.
+Production forbids polling and sandbox secrets. Retired sandbox bot credentials cause production startup to fail. Legacy Google enablement and OTP_PROVIDER/CONSOLE_DEV are rejected. Origins remain exact, separately configured backend/frontend values.
 
 | Route | Behavior |
 | --- | --- |
@@ -60,7 +60,7 @@ Account JSON rejects unknown/duplicate fields and trailing values, capped at 8 K
 
 ## Data and security
 
-[AUTHENTICATION.md](AUTHENTICATION.md) describes the sole-provider decision and existing-account recovery. [TELEGRAM_CONTACT_VERIFICATION.md](TELEGRAM_CONTACT_VERIFICATION.md) defines contact/update/transport checks.
+[AUTHENTICATION.md](AUTHENTICATION.md) describes the Telegram signup and linked Google login decision and existing-account recovery. [TELEGRAM_CONTACT_VERIFICATION.md](TELEGRAM_CONTACT_VERIFICATION.md) defines contact/update/transport checks.
 
 No account or phone is reserved before successful OTP completion. Identity is the validated Telegram sender, never a typed phone/email. V1-V4 remain unchanged; V5 adds four-column, short-lived login receipts. Eight application tables now contain 87 columns; the six ORM mappings still cover 76 columns. Current contact provenance remains one private V4 receipt per verified account. No chat history, vCard, username, or plaintext code is retained.
 

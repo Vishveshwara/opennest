@@ -37,6 +37,13 @@ public record IdentitySettings(boolean telegramEnabled, Origins primary) {
                     require(environment.getProperty(key, "").isBlank());
                 }
             }
+            String googleFlag = environment.getProperty("OPENNEST_GOOGLE_AUTH_ENABLED", "false");
+            require("true".equals(googleFlag) || "false".equals(googleFlag));
+            if (Boolean.parseBoolean(googleFlag)) {
+                require(settings.telegramEnabled());
+                require(environment.getProperty("OPENNEST_GOOGLE_CLIENT_ID", "").matches("[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com"));
+                require(!environment.getProperty("OPENNEST_GOOGLE_CLIENT_SECRET", "").isBlank());
+            }
             if (settings.telegramEnabled()) {
                 origin(settings.primary().backendOrigin(), production);
                 origin(settings.primary().frontendOrigin(), production);

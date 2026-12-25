@@ -4,21 +4,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import in.opennest.common.RequestFailure;
+import in.opennest.identity.internal.security.SessionLogin;
 import in.opennest.identity.internal.security.SessionPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -66,21 +60,11 @@ class TelegramContactController {
             if (!user.equals(principal.userId())) throw new RequestFailure(RequestFailure.Kind.FORBIDDEN);
             return response(Map.of("status", "AUTHENTICATED"));
         }
-        var local = UsernamePasswordAuthenticationToken.authenticated(new SessionPrincipal(user, settings.realm(), clock.instant()), null,
-                List.of(new SimpleGrantedAuthority("ROLE_USER")));
-        try {
-            request.changeSessionId();
-            new CsrfAuthenticationStrategy(new HttpSessionCsrfTokenRepository()).onAuthentication(local, request, servletResponse);
-            var context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(local);
-            SecurityContextHolder.setContext(context);
-            request.getSession().setAttribute("OPENNEST_TELEGRAM_RETRY_ID", id.toString());
-            request.getSession().setAttribute("OPENNEST_TELEGRAM_RETRY_SESSION", session);
-            contexts.saveContext(context, request, servletResponse);
-        } catch (RuntimeException failure) {
-            new SecurityContextLogoutHandler().logout(request, servletResponse, local);
-            throw failure;
-        }
+        SessionLogin.save(new SessionPrincipal(user, settings.realm(), clock.instant()),
+                contexts, request, servletResponse, () -> {
+                    request.getSession().setAttribute("OPENNEST_TELEGRAM_RETRY_ID", id.toString());
+                    request.getSession().setAttribute("OPENNEST_TELEGRAM_RETRY_SESSION", session);
+                });
         return response(Map.of("status", "AUTHENTICATED"));
     }
     @PostMapping("/api/v1/auth/telegram/challenges/{id}/resend")

@@ -218,6 +218,30 @@ async function signIn(
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
+test("Google signs into the same account after one Telegram signup", async ({ page, request }) => {
+  await page.route("https://accounts.google.com/**", async (route) => {
+    const result = await request.post(`${process.env.E2E_CONTROL_ORIGIN}/google`, {
+      headers: { "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "" },
+      data: { googleUrl: route.request().url() },
+    });
+    const { location } = z.object({ location: z.url() }).parse(await result.json());
+    await route.fulfill({ status: 302, headers: { location } });
+  });
+  await signIn(page, request, "+910000000004");
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Link Google account" }).click();
+  await expect(page.getByText("Google account linked.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await page.goto("/login?returnTo=/account");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
+  await expect(page.getByText("+910000000004", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Unlink Google" }).click();
+  await page.getByRole("button", { name: "Confirm unlink" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Telegram" })).toBeVisible();
+});
+
 async function image(page: Page, width = 40, height = 40) {
   const base64 = await page.evaluate(
     ({ width, height }) => {

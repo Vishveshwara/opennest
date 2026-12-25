@@ -73,7 +73,7 @@ class SchemaMigrationIT {
                     var context = application.run(arguments.toArray(String[]::new));
                     contexts.add(context);
                     var flyway = context.getBean(Flyway.class);
-                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("13");
+                    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("14");
                     assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
                     assertThat(flyway.migrate().migrationsExecuted).isZero();
                     assertThat(flyway.getConfiguration().isCleanDisabled()).isTrue();
@@ -180,7 +180,7 @@ class SchemaMigrationIT {
                         INSERT INTO external_listing_posts (id, source_key, source_url, title, note, category, city, locality, latitude, longitude, published_at)
                         VALUES (gen_random_uuid(), 'paying-guests/1', 'https://housing.com/paying-guests/1', 'Test PG', '', 'PG_HOSTEL', 'CITY', 'AREA', 18.53, 73.85, now())
                         """);
-                var v13 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                var v13 = Flyway.configure().target("13").dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
                 assertThat(v13.migrate().migrationsExecuted).isEqualTo(1);
                 assertThat(strings(connection, "SELECT version || ':' || checksum FROM flyway_schema_history WHERE version <> '13' ORDER BY installed_rank")).isEqualTo(v12History);
                 assertThat(value(connection, """
@@ -193,6 +193,9 @@ class SchemaMigrationIT {
                 connection.rollback();
                 assertThat(v13.validateWithResult().validationSuccessful).isTrue();
                 assertThat(v13.migrate().migrationsExecuted).isZero();
+                var v14 = Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword()).load();
+                assertThat(v14.migrate().migrationsExecuted).isEqualTo(1);
+                assertThat(v14.migrate().migrationsExecuted).isZero();
             }
         }
     }
@@ -266,14 +269,14 @@ class SchemaMigrationIT {
                 current += String.join("\n", strings(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND (indexname LIKE 'ix_%' OR tablename='external_listing_posts') ORDER BY indexname"));
                 current += "\n" + ownerProfileViewFingerprint(connection);
                 var currentHistory = strings(connection, "SELECT version || ':' || checksum || ':' || success FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
-                assertThat(currentHistory).hasSize(13);
+                assertThat(currentHistory).hasSize(14);
                 if (fingerprint != null) {
                     assertThat(current).isEqualTo(fingerprint);
                     assertThat(currentHistory).isEqualTo(history);
                 }
                 fingerprint = current;
                 history = currentHistory;
-                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')")).isEqualTo(117L);
+                assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','auth_identities','properties','property_images','contact_reveals','owner_reviews','contact_verifications','telegram_login_receipts','sandbox_state','listing_records','listing_object_deletions','external_listing_posts')")).isEqualTo(118L);
                 assertThat(value(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND is_generated='ALWAYS'")).isEqualTo(4L);
                 assertThat(value(connection, "SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND contype='f' AND confdeltype='r' AND confupdtype='r' AND NOT condeferrable")).isEqualTo(11L);
             }
@@ -555,7 +558,7 @@ class SchemaMigrationIT {
     void installsAllDocumentedIndexesWithMixedSortDirections(int target) throws Exception {
         try (var connection = databases.get(target).connect()) {
             assertThat(strings(connection, "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname LIKE 'ix_%' ORDER BY indexname")).containsExactly(
-                    "ix_auth_identities_user", "ix_contact_reveals_property_owner", "ix_contact_reveals_tenant_day", "ix_contact_verifications_telegram_user", "ix_listing_object_deletions_due", "ix_listing_records_owner", "ix_owner_reviews_owner", "ix_owner_reviews_property_owner", "ix_properties_city_filters", "ix_properties_city_newest", "ix_properties_city_rent_asc", "ix_properties_city_rent_desc", "ix_properties_location", "ix_properties_newest", "ix_properties_owner_status", "ix_properties_rent_asc", "ix_properties_rent_desc", "ix_property_images_property_order", "ix_telegram_login_receipts_expiry");
+                    "ix_auth_identities_google_link", "ix_auth_identities_user", "ix_contact_reveals_property_owner", "ix_contact_reveals_tenant_day", "ix_contact_verifications_telegram_user", "ix_listing_object_deletions_due", "ix_listing_records_owner", "ix_owner_reviews_owner", "ix_owner_reviews_property_owner", "ix_properties_city_filters", "ix_properties_city_newest", "ix_properties_city_rent_asc", "ix_properties_city_rent_desc", "ix_properties_location", "ix_properties_newest", "ix_properties_owner_status", "ix_properties_rent_asc", "ix_properties_rent_desc", "ix_property_images_property_order", "ix_telegram_login_receipts_expiry");
             assertThat(value(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='ix_properties_location'").toString()).contains("USING gist (location)");
             assertThat(value(connection, "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='ix_contact_verifications_telegram_user'").toString())
                     .contains("USING btree (telegram_user_id)");

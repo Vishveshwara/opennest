@@ -127,6 +127,8 @@ ORDER BY installed_rank;
 
 ## 6. Enable login and uploads
 
+**Optional linked Google login.** Apply V14, configure the backend-only client and register the exact HTTPS callback using the [Google configuration guide](AUTHENTICATION.md#google-configuration). Exclude callback queries from proxy logs and rate-limit login starts. The new session namespace requires signing in again after upgrade. Test linking, returning login, replacement and revocation on a separate rehearsal client. Hosted verification is pending.
+
 **Telegram.** Before enabling sessions on a publicly reachable API, enforce per-client and aggregate limits at the API edge for `GET /api/v1/auth/csrf` and `POST /api/v1/auth/telegram/challenges`. Verify excess requests receive 429 before a Redis session is allocated, including through alternate origin routes. The repository has no hosted edge configuration.
 
 Use a dedicated deployment bot. Set `TELEGRAM_BOT_USERNAME` (without `@`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (32–256 characters from letters, digits, underscore and hyphen), and an independently generated `TELEGRAM_OTP_HMAC_KEY` (at least 32 UTF-8 bytes). Set `OPENNEST_TELEGRAM_AUTH_ENABLED=true`, keep polling false and redeploy the same revision. From a private operator client call the Bot API's `setWebhook` with these fields. Inject secrets from private configuration and keep the bot token, request URL and secret out of shell history, logs and screenshots.
