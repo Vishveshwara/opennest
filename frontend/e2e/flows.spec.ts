@@ -186,6 +186,26 @@ test("public search works without JavaScript at a narrow viewport", async ({ bro
 
 const ownerPhone = "+910000000001",
   seekerPhone = "+910000000002";
+async function controlledProvider(
+  request: APIRequestContext,
+  provider: "telegram" | "google",
+  data: Record<string, string | null>,
+) {
+  const origin = new URL(process.env.E2E_CONTROL_ORIGIN ?? "");
+  origin.hostname = "127.0.0.1";
+  const response = await request.post(new URL("/" + provider, origin).href, {
+    headers: {
+      "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "",
+      Connection: "close",
+    },
+    data,
+  }).catch(() => {
+    throw new Error("The local sign-in simulator could not be reached.");
+  });
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
 async function signIn(
   page: Page,
   request: APIRequestContext,
@@ -197,15 +217,8 @@ async function signIn(
   const link = page.getByRole("link", { name: "Open Telegram" });
   await expect(link).toBeVisible();
   const botUrl = await link.getAttribute("href");
-  const response = await request.post(
-    `${process.env.E2E_CONTROL_ORIGIN}/telegram`,
-    {
-      headers: { "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "" },
-      data: { botUrl, phoneNumber },
-    },
-  );
-  expect(response.ok()).toBe(true);
-  const { code } = z.object({ code: z.string() }).parse(await response.json());
+  const result = await controlledProvider(request, "telegram", { botUrl, phoneNumber });
+  const { code } = z.object({ code: z.string() }).parse(result);
   await page.getByLabel("Telegram code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const name = page.getByLabel("Full name", { exact: true });
@@ -220,11 +233,8 @@ async function signIn(
 
 test("Google signs into the same account after one Telegram signup", async ({ page, request }) => {
   await page.route("https://accounts.google.com/**", async (route) => {
-    const result = await request.post(`${process.env.E2E_CONTROL_ORIGIN}/google`, {
-      headers: { "X-Control-Secret": process.env.E2E_CONTROL_SECRET ?? "" },
-      data: { googleUrl: route.request().url() },
-    });
-    const { location } = z.object({ location: z.url() }).parse(await result.json());
+    const result = await controlledProvider(request, "google", { googleUrl: route.request().url() });
+    const { location } = z.object({ location: z.url() }).parse(result);
     await route.fulfill({ status: 302, headers: { location } });
   });
   await signIn(page, request, "+910000000004");
